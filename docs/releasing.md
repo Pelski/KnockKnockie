@@ -41,7 +41,8 @@ Both publishing workflows check the tag and changelog. Preview the notes with `b
    - **`release.yml`**: checks the tag and extracts the notes, runs the server tests, builds the binaries for linux and darwin on
      amd64 and arm64 (`knockknockie_X.Y.Z_<os>_<arch>.tar.gz`, with `LICENSE.md` and `COMMERCIAL.md`), an unsigned iOS archive
      (`Knockie_X.Y.Z_unsigned.xcarchive.zip`) and an unsigned Android APK (`Knockie_X.Y.Z_unsigned.apk`), writes `SHA256SUMS`,
-     and publishes the release with the changelog section as its notes. The version in the server binary is the tag
+     and creates a **draft** release with the changelog section as its notes. Releases here are immutable once published,
+     so review or rewrite the text on the draft, then publish it by hand. The version in the server binary is the tag
      (`-ldflags -X main.version=X.Y.Z`).
    - **`image.yml`**: builds the multi-arch image (the tests run inside the build) and pushes `:X.Y.Z`, `:X.Y` and `:latest` to GHCR,
      with provenance and SBOM attestations. A pre-release tag (with a suffix) is pushed as `:X.Y.Z-rc.1`; docker/metadata-action leaves `:latest` and `:X.Y` alone for those (not run here, check

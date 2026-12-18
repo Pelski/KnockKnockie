@@ -5,7 +5,9 @@
 #   Binaries      linux and darwin on amd64 and arm64, as .tar.gz archives (after the tests).
 #   iOS, Android  an UNSIGNED iOS archive and an UNSIGNED APK under the default application ids and without push (see
 #                 docs/apps.md to build and sign your own).
-#   Publish       the GitHub release with all of the above and SHA256SUMS, once every other job passed.
+#   Publish       a DRAFT GitHub release with all of the above and SHA256SUMS, once every other job passed. Releases in
+#                 this repository are immutable once published, so the files go onto a draft; review the text there
+#                 and publish it by hand.
 #
 # The container image of the same tag is built and pushed by image.yml, which also runs on the tag.
 # The server and Android get the tag, iOS drops the suffix. Both apps use the run number as build number.
@@ -174,7 +176,7 @@ jobs:
           path: dist/*.apk
 
   release:
-    name: Publish the release
+    name: Draft the release
     needs: [notes, verify, binaries, ios, android]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -207,7 +209,7 @@ jobs:
             echo "- \`Knockie_*_unsigned.xcarchive.zip\` and \`Knockie_*_unsigned.apk\` are **not signed** and carry the default application id and no push:"
             echo "  build and sign your own as described in \`docs/apps.md\`."
           } >> notes.md
-      - name: Create the GitHub release
+      - name: Create the draft release
         uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ github.ref_name }}
@@ -216,3 +218,4 @@ jobs:
           files: dist/*
           fail_on_unmatched_files: true
           prerelease: ${{ contains(github.ref_name, '-') }}
+          draft: true
