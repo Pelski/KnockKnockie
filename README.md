@@ -1,9 +1,22 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
-  <img src="docs/assets/logo.svg" alt="" width="96">
-</picture>
-
-# KnockKnockie
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo.svg" width="112" height="112" alt="KnockKnockie logo">
+  </picture>
+  <h1>KnockKnockie</h1>
+  <p><strong>A doorbell for everything you self-host: strangers knock, your phone decides who gets in.</strong></p>
+  <p>
+    <a href="https://github.com/Pelski/KnockKnockie/releases"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Frepos%2FPelski%2FKnockKnockie%2Freleases%2Flatest&amp;query=%24.tag_name&amp;label=release&amp;color=blue" alt="Latest release"></a>
+    <a href="https://github.com/Pelski/KnockKnockie/pkgs/container/knockknockie"><img src="https://img.shields.io/badge/docker-ghcr.io%2Fpelski%2Fknockknockie-2496ED?logo=docker&amp;logoColor=white" alt="Docker image"></a>
+    <a href="https://github.com/Pelski/KnockKnockie/actions/workflows/ci.yml"><img src="https://github.com/Pelski/KnockKnockie/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+    <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange" alt="PolyForm Noncommercial License 1.0.0"></a>
+    <a href="docs/"><img src="https://img.shields.io/badge/docs-guides-555" alt="Documentation"></a>
+    <a href="https://github.com/Pelski/KnockKnockie/stargazers"><img src="https://img.shields.io/github/stars/Pelski/KnockKnockie?style=flat" alt="GitHub stars"></a>
+  </p>
+  <p>
+    <a href="https://ko-fi.com/pelski"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+  </p>
+</div>
 
 > [!WARNING]
 > **Early access. KnockKnockie is not an authorization system.** It is a first stop in front of services on your
@@ -14,25 +27,13 @@
 > Keep authentication and authorization enabled in every application, restrict direct access to your backends,
 > and review the [security model](docs/security.md) before deploying.
 
-*Source-available, not open source: free at home and for other noncommercial use under the
-[PolyForm Noncommercial License 1.0.0](LICENSE.md); commercial use needs a paid licence ([COMMERCIAL.md](COMMERCIAL.md)).*
+KnockKnockie sits next to your reverse proxy and gives every site behind it a quiet front door. A stranger who opens one
+of your sites sees a dark page with a logo and one line. Nothing on the page says what it is. If they press Space, your
+phone rings: you see who is knocking and let their browser in for a time you choose, or you refuse. Everyone else, and
+every automated client without a pass, gets a plain `403`.
 
-KnockKnockie is a self-hosted approval gate for anything that sits behind a reverse proxy. A stranger who opens one of
-your sites sees a dark page with a logo and one line. Nothing on the page says what it is. If they press Space, your
-phone gets a notification; you let their browser in for a time you choose, or you refuse. Everyone else, and every
-automated client without a pass, gets a plain `403`.
-
-It has two parts:
-
-- **KnockKnockie**, the server (`server/`): a single static Go binary with no dependencies outside the standard
-  library. It answers the proxy's forward-auth question, serves the page, talks to the phones and sends push
-  notifications.
-- **Knockie**, the approval app (`ios/`, `android/`): shows who is knocking (the app, host, a two-digit code, address, browser),
-  lets them in for 15 minutes up to 30 days, for one app or for everything, ends sessions, and shows recent attempts. No account,
-  no analytics.
-
-Nothing is hosted for you. You run the server, you build the apps under your own bundle or application id, and you
-bring your own push credentials (or use none: the app then shows knocks while it is open).
+If the problem is "everything I self-host is one leaked password or one unpatched login page away from the internet",
+KnockKnockie is the answer that costs one tap: nothing reaches your apps until you say yes.
 
 ## Screenshots
 
@@ -46,7 +47,27 @@ All screenshots use made-up data: `example.com` hosts and documentation address 
 
 More in [docs/console.md](docs/console.md#what-it-looks-like) and [docs/apps.md](docs/apps.md#what-it-looks-like).
 
-## What it does
+## Why it exists
+
+A home lab grows: a dashboard here, a photo library there, a router page, a wiki. Each one has its own login, its own
+update cycle and its own history of vulnerabilities, and each one is a public URL the moment you want to use it away
+from home. A VPN fixes that, until a friend needs a link or your phone is on someone else's network.
+
+KnockKnockie puts one small, boring door in front of all of them. The apps keep their logins; strangers just never
+reach them, and you decide, from your pocket, who does.
+
+## What makes it nice
+
+- **Your sites disappear for strangers.** The page says nothing about what is behind it; scanners and bots get `403`.
+- **Approve with one tap.** Native iPhone and Android apps with push notifications. **Let in** uses your usual choice
+  (one hour, this app), and the options row picks anything from 15 minutes to 30 days, for one app or everything.
+- **Compare the code, then decide.** The visitor's screen and your phone show the same two digits and dot pattern.
+- **Every decision is signed** by a key that never leaves the phone; the server only stores the public key.
+- **Your home just works.** Rules let your own networks straight through and keep public pages public.
+- **A console only you can open.** The web console signs in with passkeys.
+- **Small and private.** One static Go binary, standard library only, no database, no account, no telemetry.
+
+## Features
 
 - **A gate in front of anything behind a reverse proxy** (Caddy, Traefik, nginx, or any proxy that can ask a service whether a request may pass).
 - **Rules and apps**: allow, challenge or block by host **and path**, optionally only for some client networks; split a host into named apps that are
@@ -194,9 +215,23 @@ deploy/    ready examples: docker compose with Caddy, Traefik or nginx; a system
 docs/      the guides above
 ```
 
-## Licence
+## Privacy & licence
+
+KnockKnockie talks to nobody on its own. The server contacts Apple (APNs) and Google (FCM) only to deliver push
+notifications you configured, and your webhook endpoints if you add any. The apps talk only to your server. No
+account, no analytics, no telemetry.
+
 
 KnockKnockie and Knockie are **source-available, not open source**. They are licensed under the
 [PolyForm Noncommercial License 1.0.0](LICENSE.md): free at home, for hobby and personal projects, for study and research, and for
 charities, schools and other noncommercial organisations. **Commercial use needs a paid licence**: see [COMMERCIAL.md](COMMERCIAL.md)
 (contact: [pelski@togi.media](mailto:pelski@togi.media)). Contributions are accepted under the terms in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Development note
+
+AI-assisted coding tools have been used to support development tasks such as code exploration, prototyping, and review.
+Project direction, architectural decisions, validation, and responsibility for the final code remain with the maintainer.
+
+<div align="center">
+  <img src="docs/assets/ai-generated.svg" width="160" alt="AI-generated content">
+</div>
