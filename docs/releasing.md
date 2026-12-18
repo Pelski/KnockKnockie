@@ -7,7 +7,7 @@
    Review matches against the examples and test vectors. Rotate any real credentials before removing them from history.
    Check the clone, advisory and release URLs and GHCR owner against the intended repository.
 2. Enable GitHub Actions with read-only default token permissions. No additional secrets are needed for GHCR.
-   Protect `main` and restrict creation, updates and deletion of `v*` tags to release maintainers. A push to `main`
+   Protect `main` and restrict creation, updates and deletion of version tags (`2*`) to release maintainers. A push to `main`
    publishes `:main`; a pull request only builds the image with read-only permissions. Manual image publication
    is limited to `main` and validated version tags.
 3. Enable *private vulnerability reporting* (Settings, Code security) so that `SECURITY.md` works. Enable secret scanning
@@ -19,9 +19,9 @@
 
 ## Cutting a release
 
-Tags use `vYYYY.M.N`: year, month without leading zeros and a revision starting at zero each month.
-For example, `v2026.12.0`, `v2026.12.1`, then `v2027.1.0`. Pre-releases add a suffix such as `-rc.1`.
-Both publishing workflows check the tag and changelog. Preview the notes with `bash .github/release-notes.sh v2026.12.0`.
+Tags use `YYYY.M.N`: year, month without leading zeros and a revision starting at zero each month.
+For example, `2026.12.0`, `2026.12.1`, then `2027.1.0`, with no `v` prefix. Pre-releases add a suffix such as `-rc.1`.
+Both publishing workflows check the tag and changelog. Preview the notes with `bash .github/release-notes.sh 2026.12.0`.
 
 1. Make sure `main` is green: `.github/workflows/ci.yml` passed, and the checks listed in [CONTRIBUTING.md](../CONTRIBUTING.md)
    pass locally if you changed anything the CI cannot cover (real devices, real push).
@@ -32,16 +32,16 @@ Both publishing workflows check the tag and changelog. Preview the notes with `b
 4. Commit, then tag and push:
 
    ```sh
-   git tag -a vX.Y.Z -m "vX.Y.Z"
-   git push origin main vX.Y.Z
+   git tag -a X.Y.Z -m "X.Y.Z"
+   git push origin main X.Y.Z
    ```
 
 5. Two workflows run on the tag:
    - **`release.yml`**: checks the tag and extracts the notes, runs the server tests, builds the binaries for linux and darwin on
-     amd64 and arm64 (`knockknockie_vX.Y.Z_<os>_<arch>.tar.gz`, with `LICENSE.md` and `COMMERCIAL.md`), an unsigned iOS archive
-     (`Knockie_vX.Y.Z_unsigned.xcarchive.zip`) and an unsigned Android APK (`Knockie_vX.Y.Z_unsigned.apk`), writes `SHA256SUMS`,
+     amd64 and arm64 (`knockknockie_X.Y.Z_<os>_<arch>.tar.gz`, with `LICENSE.md` and `COMMERCIAL.md`), an unsigned iOS archive
+     (`Knockie_X.Y.Z_unsigned.xcarchive.zip`) and an unsigned Android APK (`Knockie_X.Y.Z_unsigned.apk`), writes `SHA256SUMS`,
      and publishes the release with the changelog section as its notes. The version in the server binary is the tag
-     (`-ldflags -X main.version=vX.Y.Z`).
+     (`-ldflags -X main.version=X.Y.Z`).
    - **`image.yml`**: builds the multi-arch image (the tests run inside the build) and pushes `:X.Y.Z`, `:X.Y` and `:latest` to GHCR,
      with provenance and SBOM attestations. A pre-release tag (with a suffix) is pushed as `:X.Y.Z-rc.1`; docker/metadata-action leaves `:latest` and `:X.Y` alone for those (not run here, check
      the first time you tag one).
@@ -55,8 +55,8 @@ write binaries that current macOS refuses to start).
 ```sh
 # the binaries
 sha256sum -c SHA256SUMS --ignore-missing
-tar xzf knockknockie_vX.Y.Z_linux_amd64.tar.gz
-./knockknockie_vX.Y.Z_linux_amd64/knockknockie version      # knockknockie vX.Y.Z
+tar xzf knockknockie_X.Y.Z_linux_amd64.tar.gz
+./knockknockie_X.Y.Z_linux_amd64/knockknockie version      # knockknockie X.Y.Z
 
 # the image and its attestations
 docker buildx imagetools inspect ghcr.io/pelski/knockknockie:X.Y.Z
@@ -74,7 +74,7 @@ building:
 - **Android**: sign the APK with your keystore, then verify it (`apksigner` is in the Android SDK build tools):
 
   ```sh
-  apksigner sign --ks knockie-release.jks --out Knockie-signed.apk Knockie_vX.Y.Z_unsigned.apk
+  apksigner sign --ks knockie-release.jks --out Knockie-signed.apk Knockie_X.Y.Z_unsigned.apk
   apksigner verify Knockie-signed.apk
   ```
 

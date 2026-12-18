@@ -50,8 +50,8 @@ push.json
 *.json.bak-*
 
 # Build output
-Knockie_v*_unsigned.apk
-Knockie_v*_unsigned.xcarchive.zip
+Knockie_*_unsigned.apk
+Knockie_*_unsigned.xcarchive.zip
 /server/bin/
 /server/coverage.out
 /dist/

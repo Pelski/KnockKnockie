@@ -1,7 +1,7 @@
 # KnockKnockie: a static binary on an empty image (plus CA roots, which push providers need), running as a
 # non-root user. Bases are pinned by digest of the multi-arch index; update them on purpose (see docs/releasing.md).
 #
-#   docker build -t knockknockie --build-arg VERSION=v1.0.0 .
+#   docker build -t knockknockie --build-arg VERSION=2026.12.0 .
 #   docker buildx build --platform linux/amd64,linux/arm64 ...
 
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine3.25@sha256:116c17d8c68fa18fe4d06e6701246279c4640780f2b45d91282fa33b3bc8e3b1 AS build

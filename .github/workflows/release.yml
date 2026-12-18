@@ -1,11 +1,11 @@
-# A release from a calendar tag such as v2026.12.0 or v2026.12.0-rc.1:
+# A release from a calendar tag such as 2026.12.0 or 2026.12.0-rc.1 (no "v"):
 #   - the changelog section of that version becomes the release notes (the job fails if there is none);
 #   - server binaries for linux and darwin on amd64 and arm64, as .tar.gz archives, with SHA256SUMS;
 #   - an UNSIGNED iOS archive (.xcarchive.zip) and an UNSIGNED Android APK, built under the default application ids and
 #     without push (see docs/apps.md to build and sign your own);
 #   - a GitHub release with all of that.
 # The container image of the same tag is built and pushed by image.yml, which also runs on the tag.
-# The server gets the tag, Android drops the v, iOS also drops the suffix. Both apps use the run number as build number.
+# The server and Android get the tag, iOS drops the suffix. Both apps use the run number as build number.
 #
 # On Gitea Actions: the macOS job needs a runner labelled macos-26, and softprops/action-gh-release talks to the Gitea API
 # (set GITHUB_SERVER_URL as the runner does). Artifact actions at v4 or newer are not supported by Gitea's act runner at the time
@@ -14,7 +14,7 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['[0-9][0-9][0-9][0-9].*']
 
 permissions: {}
 
@@ -109,8 +109,7 @@ jobs:
           set -euo pipefail
           brew install xcodegen
           xcodegen generate
-          core="${GITHUB_REF_NAME#v}"
-          core="${core%%-*}"
+          core="${GITHUB_REF_NAME%%-*}"
           xcodebuild archive -project Knockie.xcodeproj -scheme Knockie -configuration Release \
             -destination 'generic/platform=iOS' -archivePath build/Knockie.xcarchive \
             CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$core" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
@@ -144,8 +143,7 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
-          ./gradlew assembleRelease -Pknockie.versionName="$version" -Pknockie.versionCode="$GITHUB_RUN_NUMBER"
+          ./gradlew assembleRelease -Pknockie.versionName="$GITHUB_REF_NAME" -Pknockie.versionCode="$GITHUB_RUN_NUMBER"
           mkdir -p ../dist
           cp app/build/outputs/apk/release/app-release-unsigned.apk "../dist/Knockie_${GITHUB_REF_NAME}_unsigned.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -180,7 +178,7 @@ jobs:
             echo "## Downloads"
             echo
             echo "- Server binaries (linux, darwin; amd64, arm64) as \`.tar.gz\`, checked by \`SHA256SUMS\`."
-            echo "- Container image: \`${REGISTRY}/${owner}/knockknockie:${GITHUB_REF_NAME#v}\` (built by the Image workflow for this tag)."
+            echo "- Container image: \`${REGISTRY}/${owner}/knockknockie:${GITHUB_REF_NAME}\` (built by the Image workflow for this tag)."
             echo "- \`Knockie_*_unsigned.xcarchive.zip\` and \`Knockie_*_unsigned.apk\` are **not signed** and carry the default application id and no push:"
             echo "  build and sign your own as described in \`docs/apps.md\`."
           } >> notes.md

@@ -159,5 +159,5 @@ PolyForm Noncommercial License 1.0.0 ([LICENSE.md](LICENSE.md)), free for noncom
 - The compose examples, the Dockerfile and the systemd unit were validated by parsing and by running the same configuration against
   real proxies, not by running the container itself.
 
-[Unreleased]: https://github.com/Pelski/knockknockie/compare/v2026.12.0...main
-[2026.12.0]: https://github.com/Pelski/knockknockie/releases/tag/v2026.12.0
+[Unreleased]: https://github.com/Pelski/KnockKnockie/compare/2026.12.0...main
+[2026.12.0]: https://github.com/Pelski/KnockKnockie/releases/tag/2026.12.0
