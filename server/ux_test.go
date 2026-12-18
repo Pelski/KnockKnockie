@@ -197,7 +197,8 @@ func TestSetupTokenMakesTheFirstAdminKeyOnce(t *testing.T) {
 	// the key is shown once: nothing the server stores or lists reveals it
 	for _, k := range e.rt.st.listKeys() {
 		b, _ := json.Marshal(k)
-		if strings.Contains(string(b), out.Key) || strings.Contains(string(b), strings.Split(out.Key, "_")[2]) {
+		// kk_<id>_<secret>: the secret is base64url and may itself contain "_", so split only twice
+		if strings.Contains(string(b), out.Key) || strings.Contains(string(b), strings.SplitN(out.Key, "_", 3)[2]) {
 			t.Errorf("key listing leaks the secret: %s", b)
 		}
 	}
