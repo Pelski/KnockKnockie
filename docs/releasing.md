@@ -7,9 +7,10 @@
    Review matches against the examples and test vectors. Rotate any real credentials before removing them from history.
    Check the clone, advisory and release URLs and GHCR owner against the intended repository.
 2. Enable GitHub Actions with read-only default token permissions. No additional secrets are needed for GHCR.
-   Protect `main` and restrict creation, updates and deletion of version tags (`2*`) to release maintainers. A push to `main`
-   publishes `:main`; a pull request only builds the image with read-only permissions. Manual image publication
-   is limited to `main` and validated version tags.
+   Protect `main` and restrict creation, updates and deletion of version tags (`2*`) to release maintainers. A commit on
+   `main` is published as `:main` and `:main-<sha>` only after CI passed for that commit; a pull request only builds the
+   image with read-only permissions. Manual image publication is limited to `main` and validated version tags.
+   Dependabot (`.github/dependabot.yml`) opens weekly pull requests for the pinned actions and the Dockerfile's base images.
 3. Enable *private vulnerability reporting* (Settings, Code security) so that `SECURITY.md` works. Enable secret scanning
    and push protection where available. Push `main` and confirm all CI jobs pass before tagging.
 4. Put the first changelog section in order (below) and push a tag. `image.yml` publishes the image on the tag.
@@ -117,6 +118,7 @@ The workflows are written to run on Gitea Actions as well: they use plain `run:`
 - Register runners with those labels, or edit `runs-on`. Without a macOS runner remove the `ios` jobs.
 - `image.yml` reads the repository variable `IMAGE_REGISTRY` (default `ghcr.io`) and optionally `REGISTRY_USER` and the secret
   `REGISTRY_TOKEN`, to push to the forge's own registry. Provenance and SBOM need a registry that stores attestations.
+  Gitea has no `workflow_run`: replace that trigger by `push: branches: [main]` (the image then no longer waits for CI).
 - Artifact actions of version 4 and later may not be supported by Gitea's runner; if uploads fail, pin
   `actions/upload-artifact` and `actions/download-artifact` to v3 (and check that the matrix artifact names still merge).
 - `softprops/action-gh-release` publishes to Gitea releases through the Gitea API.

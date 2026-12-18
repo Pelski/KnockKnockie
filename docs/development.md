@@ -56,8 +56,8 @@ make e2e-proxies      # the same behind real Caddy, Traefik and nginx
 - **A known loose end.** One local run of `go test ./...` failed once and passed on three immediate re-runs and inside the image
   build; the failing test was not identified. Timing assertions are the usual cause here: when it shows again, run
   `go test -count=20 -run <name>` and replace the timing assertion with a correctness one.
-- **Image.** `docker build` runs `go vet` and `go test` inside the build, so an image that fails its tests is not produced. The
-  image has only been built on one Linux amd64 host; the multi-arch workflow (`.github/workflows/image.yml`) has never run.
+- **Image.** `docker build` runs `go vet` and `go test` inside the build, so an image that fails its tests is not produced.
+  `.github/workflows/image.yml` builds it for linux/amd64 and linux/arm64 and publishes `:main` after a green CI run.
 
 ### The console and the gate's pages
 

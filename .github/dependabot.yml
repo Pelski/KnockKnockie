@@ -1,0 +1,24 @@
+# Weekly update pull requests for what is pinned by digest or commit SHA: the workflow actions and the base images of the
+# server's Dockerfile. Gradle is left out: an update also needs android/gradle/verification-metadata.xml regenerated
+# (see android/README.md), which Dependabot does not do.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: CI
+
+  - package-ecosystem: docker
+    directory: /server
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ['*']
+    commit-message:
+      prefix: Image

@@ -1,9 +1,12 @@
-# A release from a calendar tag such as 2026.12.0 or 2026.12.0-rc.1 (no "v"):
-#   - the changelog section of that version becomes the release notes (the job fails if there is none);
-#   - server binaries for linux and darwin on amd64 and arm64, as .tar.gz archives, with SHA256SUMS;
-#   - an UNSIGNED iOS archive (.xcarchive.zip) and an UNSIGNED Android APK, built under the default application ids and
-#     without push (see docs/apps.md to build and sign your own);
-#   - a GitHub release with all of that.
+# Release: from a calendar tag such as 2026.12.0 or 2026.12.0-rc.1 (no "v").
+#
+#   Notes         the changelog section of that version becomes the release notes; no section, no release.
+#   Server tests  the race tests and the end-to-end walk on the tagged commit.
+#   Binaries      linux and darwin on amd64 and arm64, as .tar.gz archives (after the tests).
+#   iOS, Android  an UNSIGNED iOS archive and an UNSIGNED APK under the default application ids and without push (see
+#                 docs/apps.md to build and sign your own).
+#   Publish       the GitHub release with all of the above and SHA256SUMS, once every other job passed.
+#
 # The container image of the same tag is built and pushed by image.yml, which also runs on the tag.
 # The server and Android get the tag, iOS drops the suffix. Both apps use the run number as build number.
 #
@@ -16,12 +19,18 @@ on:
   push:
     tags: ['[0-9][0-9][0-9][0-9].*']
 
+# one release per tag at a time; a second push of the same tag waits instead of racing the first
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:
   notes:
-    name: release notes from the changelog
+    name: Notes from the changelog
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
@@ -38,8 +47,9 @@ jobs:
           path: notes.md
 
   verify:
-    name: server tests
+    name: Server tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     steps:
@@ -50,12 +60,16 @@ jobs:
         with:
           go-version: '1.27'
           cache-dependency-path: server/go.mod
-      - run: make -C server race
+      - name: Unit tests with the race detector
+        run: make -C server race
+      - name: End-to-end walk
+        run: make -C server e2e
 
   binaries:
-    name: binary ${{ matrix.goos }}/${{ matrix.goarch }}
+    name: Binary · ${{ matrix.goos }}/${{ matrix.goarch }}
     needs: [notes, verify]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
     strategy:
@@ -93,10 +107,11 @@ jobs:
           path: dist/*.tar.gz
 
   ios:
-    name: iOS archive (unsigned)
+    name: iOS · unsigned archive
     needs: [notes]
     # Xcode 26 or newer (see ci.yml).
     runs-on: macos-26
+    timeout-minutes: 45
     permissions:
       contents: read
     steps:
@@ -121,17 +136,19 @@ jobs:
           path: dist/*.zip
 
   android:
-    name: Android APK (unsigned)
+    name: Android · unsigned APK
     needs: [notes]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The checked-in gradle-wrapper.jar must be one Gradle published.
-      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Validate the Gradle wrapper
+        # the checked-in gradle-wrapper.jar must be one Gradle published
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -157,20 +174,23 @@ jobs:
           path: dist/*.apk
 
   release:
-    name: publish the release
-    needs: [notes, binaries, ios, android]
+    name: Publish the release
+    needs: [notes, verify, binaries, ios, android]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
       REGISTRY: ${{ vars.IMAGE_REGISTRY || 'ghcr.io' }}
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download the build artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: dist-*
           path: dist
           merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Download the notes
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-notes
       - name: Checksums and the final notes
@@ -187,7 +207,8 @@ jobs:
             echo "- \`Knockie_*_unsigned.xcarchive.zip\` and \`Knockie_*_unsigned.apk\` are **not signed** and carry the default application id and no push:"
             echo "  build and sign your own as described in \`docs/apps.md\`."
           } >> notes.md
-      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+      - name: Create the GitHub release
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ github.ref_name }}
           name: ${{ github.ref_name }}

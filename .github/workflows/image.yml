@@ -1,15 +1,25 @@
-# Container image: multi-arch (linux/amd64, linux/arm64), pushed to GHCR on main and on version tags, built (not pushed) on
-# pull requests. The Dockerfile runs go vet and go test inside the build, so an image that fails its tests is not built.
-# The build also attaches provenance and an SBOM as attestations in the registry.
+# Container image: multi-arch (linux/amd64, linux/arm64) on GHCR.
 #
-# On Gitea Actions set the repository variable IMAGE_REGISTRY (for example gitea.example.com) and, if the built-in token cannot
-# push packages, the secret REGISTRY_TOKEN (and the variable REGISTRY_USER). Provenance and SBOM attestations need a registry that
-# stores OCI attestations; remove `provenance` and `sbom` below if yours does not.
-name: Image
+#   main          published as :main and :main-<sha> only after CI passed for that very commit (workflow_run), so a red
+#                 main never becomes the image people pull;
+#   version tag   (2026.12.0, 2026.12.0-rc.1) published as :2026.12.0, :2026.12 and :latest (not for pre-releases)
+#                 once the tag and its changelog section check out;
+#   pull request  built for both platforms and not pushed, with read-only permissions.
+#
+# The Dockerfile runs go vet and go test inside the build, so an image whose tests fail is never built. Provenance and an
+# SBOM are attached as attestations in the registry.
+#
+# On Gitea Actions (no workflow_run): replace the workflow_run trigger by `push: branches: [main]`, set the repository
+# variable IMAGE_REGISTRY (for example gitea.example.com) and, if the built-in token cannot push packages, the secret
+# REGISTRY_TOKEN and the variable REGISTRY_USER. Remove `provenance` and `sbom` if the registry does not store attestations.
+name: Container image
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
+  push:
     tags: ['[0-9][0-9][0-9][0-9].*']
   pull_request:
     paths:
@@ -18,56 +28,70 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: image-${{ github.ref }}
+  group: image-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 permissions: {}
 
 jobs:
-  check:
+  build:
+    name: Build (pull request, not pushed)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # the final stage is built for each platform, and one stage runs a package manager: arm64 needs emulation
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - name: Build for linux/amd64 and linux/arm64
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: server
           platforms: linux/amd64,linux/arm64
           push: false
 
-  image:
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+  publish:
+    name: Build and publish
+    # main: only after a green CI run of a push (never of a pull request whose branch happens to be called main);
+    # tags: on the tag itself; by hand: on main or a version tag.
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push') ||
+      (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag'))
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
     env:
       REGISTRY: ${{ vars.IMAGE_REGISTRY || 'ghcr.io' }}
+      # the commit CI tested (workflow_run), else the commit that triggered this run
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ env.SHA }}
           persist-credentials: false
 
-      - name: Validate release tag and notes before pushing
+      - name: Check the tag and its changelog section
         if: github.ref_type == 'tag'
-        run: bash .github/release-notes.sh "$GITHUB_REF_NAME"
+        run: bash .github/release-notes.sh "$GITHUB_REF_NAME" > /dev/null
 
-      - name: Names
+      - name: Image name and version
         id: names
         run: |
           set -euo pipefail
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           echo "image=${REGISTRY}/${owner}/knockknockie" >> "$GITHUB_OUTPUT"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; else version="main-${GITHUB_SHA::7}"; fi
+          echo "short=${SHA::7}" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; else version="main-${SHA::7}"; fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-      # The final stage is built for each platform, and one stage runs a package manager: emulation is needed for arm64.
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
@@ -83,14 +107,17 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ steps.names.outputs.image }}
-          # main -> :main; 2026.12.0 -> :2026.12.0, :2026.12 and :latest
+          # main -> :main and :main-<sha>; 2026.12.0 -> :2026.12.0, :2026.12 and :latest
           tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-          # GitHub does not recognise the licence file, so the generated label would be empty: name it.
+            type=raw,value=main,enable=${{ github.ref_type != 'tag' }}
+            type=raw,value=main-${{ steps.names.outputs.short }},enable=${{ github.ref_type != 'tag' }}
+            type=semver,pattern={{version}},enable=${{ github.ref_type == 'tag' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ github.ref_type == 'tag' }}
+          # GitHub does not recognise the licence file, so the generated label would be empty: name it. The revision is
+          # the commit that was built (on workflow_run the event's own sha is the newest main, not necessarily this one).
           labels: |
             org.opencontainers.image.licenses=PolyForm-Noncommercial-1.0.0
+            org.opencontainers.image.revision=${{ env.SHA }}
 
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0

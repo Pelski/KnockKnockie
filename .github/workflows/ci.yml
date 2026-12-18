@@ -1,6 +1,15 @@
-# Build and test everything. Written for GitHub Actions; it also runs on Gitea Actions with runners labelled
-# ubuntu-latest and macos-26 (drop the `ios` job if you have no macOS runner). Actions are pinned by commit SHA; the version
-# is in the comment.
+# CI: everything that can be checked without devices or credentials, on every push to main and every pull request.
+#
+#   Server        gofmt/vet/staticcheck, unit tests with the race detector, the end-to-end walk with the test playing the
+#                 proxy, and a short fuzz run of the path policy. On the oldest supported Go (go.mod) and on the toolchain
+#                 the image is built with.
+#   Vectors       the signature test vectors are byte-identical in the server, the iOS package and the Android app.
+#   Proxies       the end-to-end walk behind real Caddy, Traefik and nginx; only once the server job passed.
+#   iOS           Swift package tests and an unsigned simulator build.
+#   Android       JVM unit tests, a debug build and lint.
+#
+# Written for GitHub Actions; it also runs on Gitea Actions with runners labelled ubuntu-latest and macos-26 (drop the iOS
+# job if you have no macOS runner). Actions are pinned by commit SHA with the version in a comment.
 name: CI
 
 on:
@@ -9,16 +18,18 @@ on:
   pull_request:
   workflow_dispatch:
 
+# A newer push to a pull request cancels the older run; runs on main always finish, so main keeps a result per commit.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions: {}
 
 jobs:
   server:
-    name: server (go ${{ matrix.go }})
+    name: Server · Go ${{ matrix.go }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -34,29 +45,34 @@ jobs:
         with:
           go-version: ${{ matrix.go }}
           cache-dependency-path: server/go.mod
-      # gofmt, go vet (also with the e2e tag), staticcheck if present
-      - run: make -C server lint
-      # go vet, then go test -race
-      - run: make -C server race
-      # the end-to-end walk against the built binary, the test playing the proxy
-      - run: make -C server e2e
-      # a short smoke run of the path-policy fuzz target: no ambiguous path may be allowed or narrowed to an app
-      - run: make -C server fuzz FUZZTIME=20s
+      - name: Lint (gofmt, go vet, staticcheck if present)
+        run: make -C server lint
+      - name: Unit tests with the race detector
+        run: make -C server race
+      - name: End-to-end walk (the test plays the proxy)
+        run: make -C server e2e
+      - name: Fuzz the path policy (20 s)
+        # no ambiguous path may be allowed or narrowed to an app
+        run: make -C server fuzz FUZZTIME=20s
 
   vectors:
-    name: signature vectors are identical
+    name: Signature vectors
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: make vectors-check
+      - name: Server, iOS and Android carry the same vectors
+        run: make vectors-check
 
-  e2e:
-    name: e2e behind ${{ matrix.proxy }}
+  proxies:
+    name: Proxy · ${{ matrix.proxy }}
+    needs: server
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
     strategy:
@@ -77,7 +93,7 @@ jobs:
         with:
           go-version: '1.27'
           cache-dependency-path: server/go.mod
-      - name: Install the proxy
+      - name: Install ${{ matrix.proxy }}
         run: |
           set -euo pipefail
           case "$PROXY" in
@@ -100,20 +116,21 @@ jobs:
               echo "NGINX_BIN=/usr/sbin/nginx" >> "$GITHUB_ENV"
               ;;
           esac
-      - name: End-to-end walk behind the proxy
+      - name: End-to-end walk behind ${{ matrix.proxy }}
         run: make -C server "e2e-${PROXY}"
 
   ios:
-    name: iOS (package tests, simulator build)
+    name: iOS · package tests and simulator build
     # The app uses iOS 26 SDK APIs and Swift 6.2 build settings: it needs Xcode 26 or newer, which macos-15 does not select.
     runs-on: macos-26
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Package tests
+      - name: KnockieKit package tests
         working-directory: ios/Packages/KnockieKit
         run: swift test
       - name: Generate the Xcode project
@@ -129,16 +146,18 @@ jobs:
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
 
   android:
-    name: Android (unit tests, debug build, lint)
+    name: Android · unit tests, debug build and lint
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The checked-in gradle-wrapper.jar must be one Gradle published.
-      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Validate the Gradle wrapper
+        # the checked-in gradle-wrapper.jar must be one Gradle published
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -150,13 +169,13 @@ jobs:
             android/**/*.gradle.kts
             android/gradle/libs.versions.toml
             android/gradle/wrapper/gradle-wrapper.properties
-      # Gradle downloads missing SDK components (platform 37.1, build tools) once the licences are accepted.
       - name: Accept the Android SDK licences
+        # Gradle then downloads the missing SDK components (platform 37.1, build tools) by itself
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - name: Test, assemble, lint
+      - name: Unit tests, debug build, lint
         working-directory: android
         run: ./gradlew test assembleDebug lintDebug
-      - name: Reports
+      - name: Upload the reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
