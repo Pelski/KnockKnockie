@@ -21,13 +21,20 @@ struct SessionRowView: View {
                 }
                 Text(Self.who(session)).font(.footnote).foregroundStyle(.secondary)
                 ForEach(session.grants) { grant in
-                    Label {
-                        Text("\(Format.title(of: grant)) · \(Format.remaining(until: grant.expiresAt))")
-                    } icon: {
+                    // Columns: icon and what it covers on the left; the time left and a fixed-width bar on the right.
+                    HStack(spacing: 4) {
                         Image(systemName: grant.coversEverything ? "square.grid.2x2" : "macwindow")
+                        Text(verbatim: Format.title(of: grant)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Text(verbatim: Format.shortRemaining(until: grant.expiresAt)).monospacedDigit()
+                        ProgressView(value: Self.fraction(of: grant, in: session))
+                            .frame(width: 44)
+                            .padding(.leading, 4)
                     }
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("\(Format.title(of: grant)) · \(Format.remaining(until: grant.expiresAt))"))
                 }
             }
             .padding(.vertical, 2)
@@ -48,6 +55,13 @@ struct SessionRowView: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    /// The share of the grant still left, counted from when the session started.
+    static func fraction(of grant: Grant, in session: KnockSession, now: Date = Date()) -> Double {
+        let total = grant.expiresAt.timeIntervalSince(session.createdAt)
+        guard total > 0 else { return 0 }
+        return min(1, max(0, grant.expiresAt.timeIntervalSince(now) / total))
     }
 
     static func who(_ session: KnockSession) -> String {

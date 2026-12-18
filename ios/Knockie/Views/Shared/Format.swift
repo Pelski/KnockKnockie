@@ -25,6 +25,17 @@ enum Format {
         return String(localized: "\(formatter.string(from: seconds) ?? "") left")
     }
 
+    /// "7h": the largest unit alone, for a column next to a bar.
+    static func shortRemaining(until date: Date, now: Date = Date()) -> String {
+        let seconds = date.timeIntervalSince(now)
+        if seconds < 60 { return String(localized: "ends now") }
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day, .hour, .minute]
+        formatter.maximumUnitCount = 1
+        formatter.unitsStyle = .abbreviated
+        return formatter.string(from: seconds) ?? ""
+    }
+
     static func title(of duration: LetInDuration) -> String {
         switch duration {
         case .quarterHour: String(localized: "15 minutes")
