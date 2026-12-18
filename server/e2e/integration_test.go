@@ -158,7 +158,12 @@ func TestIntegrationAPIAndWebhooks(t *testing.T) {
 	if code, out := s.bearer(relay, "POST", "/api/v1/decisions", body("")); code != 403 || str(out, "error") != "signature_required" {
 		t.Errorf("relay without a signature: %d %v", code, out)
 	}
-	if code, out := s.bearer(relay, "POST", "/api/v1/decisions", body(sig("00"))); code != 403 || str(out, "error") != "bad_signature" {
+	// a signature over any code but the real one (which is random and may itself be "00")
+	wrongCode := "00"
+	if str(req, "code") == wrongCode {
+		wrongCode = "01"
+	}
+	if code, out := s.bearer(relay, "POST", "/api/v1/decisions", body(sig(wrongCode))); code != 403 || str(out, "error") != "bad_signature" {
 		t.Errorf("relay of a signature over something else: %d %v", code, out)
 	}
 	if code, out := s.bearer(relay, "POST", "/api/v1/decisions", body(sig(str(req, "code")))); code != 200 {

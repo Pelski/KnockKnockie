@@ -806,7 +806,12 @@ func TestWalk(t *testing.T) {
 	events.expect(": connected")
 
 	// --- the phone approves; the signature covers what it shows ---
-	if code, out := s.decideReq(req, "00", "approve", 3600); code != 403 {
+	// any code but the real one (which is random and may itself be "00")
+	wrongCode := "00"
+	if str(req, "code") == wrongCode {
+		wrongCode = "01"
+	}
+	if code, out := s.decideReq(req, wrongCode, "approve", 3600); code != 403 {
 		t.Fatalf("a decision over another code was accepted: %d %v", code, out)
 	}
 	code, out := s.decideReq(req, "", "approve", 3600)
