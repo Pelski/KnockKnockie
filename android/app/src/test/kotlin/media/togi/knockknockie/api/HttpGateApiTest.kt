@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -85,6 +86,19 @@ class HttpGateApiTest {
     }
 
     @Test
+    fun anApprovalAnswerCarriesTheDurationTheServerGave() = runBlocking {
+        handler = { exchange, _ ->
+            reply(
+                exchange, 200,
+                """{"request":{"id":"r1","challenge":"c","code":"47","state":"approved","host":"h.example.com","app":{"id":"h.example.com","name":"h.example.com"},"scope":"app","createdAt":"2026-12-14T10:00:00Z","expiresAt":"2026-12-14T10:05:00Z"},"ttlSeconds":300}""",
+            )
+        }
+        val answer = HttpGateApi(base, key).decide(DecisionBody("r1", "approve", 60, "app", "sig"))
+        assertEquals(300, answer.ttlSeconds)
+        assertEquals(RequestState.Approved, answer.request.state)
+    }
+
+    @Test
     fun aDecisionIsPostedWithTheBodyHashedIntoTheSignature() = runBlocking {
         handler = { exchange, _ ->
             reply(
@@ -92,7 +106,9 @@ class HttpGateApiTest {
                 """{"request":{"id":"r1","challenge":"c","code":"47","state":"approved","host":"h.example.com","app":{"id":"h.example.com","name":"h.example.com"},"scope":"app","createdAt":"2026-12-14T10:00:00Z","expiresAt":"2026-12-14T10:05:00Z"}}""",
             )
         }
-        val decided = HttpGateApi(base, key).decide(DecisionBody("r1", "approve", 3600, "app", "sig"))
+        val answer = HttpGateApi(base, key).decide(DecisionBody("r1", "approve", 3600, "app", "sig"))
+        assertNull(answer.ttlSeconds)
+        val decided = answer.request
         assertEquals(RequestState.Approved, decided.state)
         assertEquals("app", decided.scope)
         assertEquals("h.example.com", decided.app.id)

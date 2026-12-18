@@ -24,6 +24,9 @@ import media.togi.knockknockie.data.PairedServer
 import media.togi.knockknockie.model.AttemptsFilter
 import media.togi.knockknockie.model.GateFailure
 import media.togi.knockknockie.model.AppIcon
+import media.togi.knockknockie.model.HomeTab
+import media.togi.knockknockie.model.LetInDefaults
+import media.togi.knockknockie.model.LetInDuration
 import media.togi.knockknockie.model.PairFailure
 import media.togi.knockknockie.model.PairingDraft
 import media.togi.knockknockie.model.PairingState
@@ -112,7 +115,8 @@ private fun ready(
     sessions: List<GateSession> = emptyList(),
     entries: List<GateEntry> = emptyList(),
     approve: Boolean = true,
-) = ServerState(phase = ServerState.Phase.Ready, serverName = "Home", approve = approve, pending = pending, sessions = sessions, entries = entries)
+    sessionNames: Map<String, String> = emptyMap(),
+) = ServerState(phase = ServerState.Phase.Ready, serverName = "Home", approve = approve, pending = pending, sessions = sessions, sessionNames = sessionNames, entries = entries)
 
 @Composable
 private fun Home(state: ServerState, focus: String? = null) = Frame { ServerContent(state, ServerActions.None, focus = focus) }
@@ -140,6 +144,7 @@ private fun Home(state: ServerState, focus: String? = null) = Frame { ServerCont
 @AllLooks @Composable private fun HomeOffline() = Home(ready(pending = listOf(knock()), sessions = sessions).copy(refreshFailure = GateFailure.Offline))
 @AllLooks @Composable private fun HomeViewerOnly() = Home(ready(pending = listOf(knock()), approve = false))
 @AllLooks @Composable private fun HomeEndingSessions() = Home(ready(sessions = sessions).copy(ending = setOf("s1"), sessionFailure = GateFailure.Offline))
+@AllLooks @Composable private fun HomeNamedSessions() = Home(ready(sessions = sessions, sessionNames = mapOf("s1" to "Laptop Ani", "s2" to "Family photo library on the tablet in the kitchen")))
 
 private val previewServer = PairedServer(
     id = "p1", name = "Home", url = "https://knock.example.com", keyId = "010687e01558dc21", deviceId = "d1", deviceName = "Pixel 9", approve = true, pairedAtSeconds = 0,
@@ -192,42 +197,66 @@ private fun KeyGone() = Frame {
 
 // The choice of what a "Let in" covers and for how long (the content of the bottom sheet).
 @Composable
-private fun Choice(request: GateRequest, initial: ApprovalScope = ApprovalScope.App) = Frame { LetInChoice(request, { _, _ -> }, initial = initial) }
+private fun Choice(request: GateRequest, initial: LetInDefaults = LetInDefaults.Initial) = Frame { LetInChoice(request, { _, _, _ -> }, {}, initial = initial) }
+
+private val everythingForAWeek = LetInDefaults(LetInDuration.Days7, ApprovalScope.All)
 
 @AllLooks @Composable private fun LetInChoiceOnlyThisApp() = Choice(knock(app = grafana))
-@AllLooks @Composable private fun LetInChoiceEverything() = Choice(knock(app = grafana), ApprovalScope.All)
+@AllLooks @Composable private fun LetInChoiceEverything() = Choice(knock(app = grafana), LetInDefaults(scope = ApprovalScope.All))
+@AllLooks @Composable private fun LetInChoiceStartsAtSavedDefaults() = Choice(knock(app = grafana), everythingForAWeek)
 @AllLooks @Composable private fun LetInChoiceAppNamedLikeItsHost() = Choice(knock())
-@AllLooks @Composable private fun LetInChoiceLongAppName() = Choice(knock(app = AppRef("x", "Family photo library and document archive")), ApprovalScope.All)
+@AllLooks @Composable private fun LetInChoiceLongAppName() = Choice(knock(app = AppRef("x", "Family photo library and document archive")), LetInDefaults(scope = ApprovalScope.All))
 @AllLooks @Composable private fun LetInChoiceNameDiffersFromId() = Choice(knock(app = AppRef("admin-panel", "Grafana")))
+
+// "Let in" with the defaults of its server on show: the usual ones, an everything default (the warning), a long app name.
+@AllLooks @Composable private fun HomeOneKnockEverythingByDefault() = Home(ready(pending = listOf(knock(app = grafana)), entries = entries).copy(letInDefaults = everythingForAWeek))
+@AllLooks @Composable private fun HomeSeveralKnocksEverythingByDefault() = Home(
+    ready(pending = listOf(knock("r1", "47", app = grafana), knock("r2", "08", "id.example.com", left = 60))).copy(letInDefaults = everythingForAWeek),
+)
+@AllLooks @Composable private fun HomeSeveralKnocksLongAppName() = Home(
+    ready(pending = listOf(knock("r1", "47", app = AppRef("x", "Family photo library and document archive")), knock("r2", "08", "id.example.com", left = 60))),
+)
+@AllLooks @Composable private fun KnockDetailEverythingByDefault() = Frame {
+    val request = knock(app = grafana)
+    KnockDetailContent(request, ready(pending = listOf(request)).copy(letInDefaults = everythingForAWeek), ServerActions.None, media.togi.knockknockie.model.Details.knock(request), Instant.now(), java.time.ZoneId.systemDefault(), androidx.compose.material3.SnackbarHostState())
+}
 @AllLooks @Composable private fun HomeOneKnockNameDiffersFromId() = Home(ready(pending = listOf(knock(app = AppRef("admin-panel", "Grafana")))))
 
-// The home screen as a whole: one-row top app bar, content, and the attempts sheet resting at its peek.
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+// The home screen as a whole: one-row top app bar, the tab that is shown, and the navigation bar.
 @Composable
-private fun HomeWhole(state: ServerState) = KnockieTheme {
-    HomeScaffold(
-        state = state,
-        actions = ServerActions.None,
-        nav = HomeNav.None,
-        title = { androidx.compose.material3.Text("Home") },
-        barActions = {},
-    )
+private fun HomeWhole(state: ServerState, tab: HomeTab = HomeTab.Access, history: HistoryView = rememberHistoryView(null)) = KnockieTheme {
+    AppBackground {
+        HomeScaffold(
+            state = state,
+            actions = ServerActions.None,
+            nav = HomeNav.None,
+            tab = tab,
+            onTab = {},
+            history = history,
+            title = { androidx.compose.material3.Text("Home") },
+            settings = { DeviceContent(previewServer, DeviceInfoState(true, KeyProtection.StrongBox, true, true, previewServer.keyId), false, null, onUnpair = {}, onForget = {}, onOpenNotificationSettings = {}, modifier = it) },
+        )
+    }
 }
 
 @AllLooks @Composable private fun HomeWholeOneKnock() = HomeWhole(ready(pending = listOf(knock(attempts = 3, letInBefore = true, path = "/d/abc123/home", app = grafana)), sessions = sessions, entries = entries))
 @AllLooks @Composable private fun HomeWholeNobody() = HomeWhole(ready())
 @AllLooks @Composable private fun HomeWholeQuiet() = HomeWhole(ready(sessions = sessions, entries = entries))
 @AllLooks @Composable private fun HomeWholeUnreachable() = HomeWhole(ServerState(phase = ServerState.Phase.Failed(GateFailure.Offline)))
+@AllLooks @Composable private fun HomeWholeHistory() = HomeWhole(ready(pending = listOf(knock()), entries = entries), HomeTab.History)
+@AllLooks @Composable private fun HomeWholeHistoryRefused() = HomeWhole(ready(entries = entries), HomeTab.History, rememberHistoryView(null, AttemptsFilter.Refused))
+@AllLooks @Composable private fun HomeWholeHistoryLoading() = HomeWhole(ServerState(), HomeTab.History)
+@AllLooks @Composable private fun HomeWholeSettings() = HomeWhole(ready(), HomeTab.Settings)
 
 // Nobody is knocking.
 @AllLooks @Composable private fun NobodyKnockingFirstTime() = Frame { NobodyKnocking(ready(), Instant.now()) }
 @AllLooks @Composable private fun NobodyKnockingWithFacts() = Frame { NobodyKnocking(ready(sessions = sessions, entries = entries), Instant.now()) }
 @AllLooks @Composable private fun DoorIllustrationAlone() = Frame { DoorIllustration(size = 280.dp, animated = false) }
 
-// The attempts sheet: the default (let in), refused, all, a search, and its empty states.
+// The History tab: the default (let in), refused, all, a search, and its empty states.
 @Composable
 private fun Attempts(entries: List<GateEntry>, filter: AttemptsFilter = AttemptsFilter.LetIn, query: String = "") =
-    Frame { AttemptsSheet(entries, onOpen = {}, initialFilter = filter, initialQuery = query) }
+    Frame { HistoryContent(entries, rememberHistoryView(null, filter, query), onOpen = {}) }
 
 @AllLooks @Composable private fun AttemptsLetInByDefault() = Attempts(entries)
 @AllLooks @Composable private fun AttemptsRefused() = Attempts(entries, AttemptsFilter.Refused)
@@ -235,7 +264,6 @@ private fun Attempts(entries: List<GateEntry>, filter: AttemptsFilter = Attempts
 @AllLooks @Composable private fun AttemptsSearch() = Attempts(entries, AttemptsFilter.All, "files")
 @AllLooks @Composable private fun AttemptsNothingMatches() = Attempts(entries, AttemptsFilter.All, "zzz")
 @AllLooks @Composable private fun AttemptsNoneAtAll() = Attempts(emptyList())
-@AllLooks @Composable private fun AttemptsHeaderAtPeek() = Frame { AttemptsHeader(3) }
 
 // Detail screens: everything the server knows, and the same with an older server that sends little.
 @Composable
@@ -252,6 +280,13 @@ private fun KnockDetail(request: GateRequest) = Frame {
 private fun SessionDetailFull() = Frame {
     val session = sessions[1]
     SessionDetailContent(session, ready(sessions = sessions), ServerActions.None, media.togi.knockknockie.model.Details.session(session), Instant.now(), java.time.ZoneId.systemDefault(), androidx.compose.material3.SnackbarHostState())
+}
+
+@AllLooks
+@Composable
+private fun SessionDetailNamed() = Frame {
+    val session = sessions[1]
+    SessionDetailContent(session, ready(sessions = sessions, sessionNames = mapOf(session.id to "Laptop Ani")), ServerActions.None, media.togi.knockknockie.model.Details.session(session), Instant.now(), java.time.ZoneId.systemDefault(), androidx.compose.material3.SnackbarHostState())
 }
 
 @AllLooks

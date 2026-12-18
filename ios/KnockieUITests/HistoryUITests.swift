@@ -1,9 +1,8 @@
 import XCTest
 
-/// Drives the app in demo mode the way a person would: the attempts sheet between its three heights, a row and back, the search, the "Let in" choice while the sheet
-/// rests, and the confirmations. Run with the Knockie scheme on a simulator (`xcodebuild test`).
+/// Access and History keep independent navigation state on the same server.
 @MainActor
-final class AttemptsSheetUITests: XCTestCase {
+final class HistoryUITests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() async throws {
@@ -11,7 +10,7 @@ final class AttemptsSheetUITests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private func launch(_ scenario: String, appearance: String = "light") {
+    private func launch(_ scenario: String) {
         app.launchArguments = ["-KnockieDemo", scenario, "-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 10))
@@ -36,36 +35,31 @@ final class AttemptsSheetUITests: XCTestCase {
         if cancel.exists { cancel.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.12)).tap() }
     }
 
-    private func drag(fromY: CGFloat, toY: CGFloat) {
-        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: fromY))
-        start.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: toY)))
-    }
-
-    /// The title of the attempts sheet, wherever the sheet is.
-    private var attemptsTitle: XCUIElement { app.staticTexts["Attempts"].firstMatch }
+    private var tabs: XCUIElement { app.tabBars.firstMatch }
     private var filter: XCUIElement { app.segmentedControls.firstMatch }
 
-    func testTheSheetRestsPullsUpToMediumAndLargeAndComesBack() throws {
+    func testHistoryIsTheSecondTabAndSwitchingPreservesTheFilter() {
         launch("one")
-        // At rest: the sheet shows its title, not its list, and the screen behind stays usable.
-        XCTAssertTrue(attemptsTitle.waitForExistence(timeout: 5))
+        let access = tabs.buttons["Access"]
+        let history = tabs.buttons["History"]
+        XCTAssertTrue(access.waitForExistence(timeout: 5))
+        XCTAssertTrue(access.isSelected)
+        XCTAssertLessThan(access.frame.midX, history.frame.midX)
         XCTAssertFalse(filter.exists)
         XCTAssertTrue(app.buttons["Let In"].firstMatch.isHittable)
-        shoot("sheet-rest")
-
-        drag(fromY: 0.945, toY: 0.55)
-        XCTAssertTrue(filter.waitForExistence(timeout: 5), "pulled up to the middle")
-        shoot("sheet-medium")
-
-        drag(fromY: 0.55, toY: 0.12)
-        XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 5), "pulled up to the top shows the days")
-        shoot("sheet-large")
-
-        // And down again, in two steps (large, middle, rest).
-        drag(fromY: 0.12, toY: 0.6)
-        drag(fromY: 0.55, toY: 0.97)
+        shoot("access")
+        history.tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        XCTAssertTrue(history.isSelected)
+        XCTAssertFalse(app.staticTexts["3 shown"].exists)
+        filter.buttons["Refused"].tap()
+        XCTAssertTrue(app.staticTexts["grafana.example.com"].waitForExistence(timeout: 5))
+        shoot("history")
+        access.tap()
         XCTAssertTrue(app.buttons["Let In"].firstMatch.waitForHittable(timeout: 5))
-        XCTAssertFalse(filter.exists)
+        history.tap()
+        XCTAssertTrue(filter.buttons["Refused"].isSelected)
+        XCTAssertTrue(app.staticTexts["grafana.example.com"].exists)
     }
 
     func testARowOpensItsDetailsAndBackComesBackToTheList() throws {
@@ -93,7 +87,7 @@ final class AttemptsSheetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["wiki.example.com"].waitForExistence(timeout: 5))
     }
 
-    func testSearchWorksWithTheKeyboardAndTheSheetSurvivesIt() throws {
+    func testSearchNarrowsHistoryAndClearingItRestoresTheList() throws {
         launch("attemptsAll")
         XCTAssertTrue(filter.waitForExistence(timeout: 5))
         let search = app.searchFields.firstMatch
@@ -111,33 +105,13 @@ final class AttemptsSheetUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 5))
     }
 
-    func testLetInFromTheHeroWhileTheSheetRestsAndTheKnockIsGone() throws {
-        launch("scope")
-        let hero = app.buttons["Let In"].firstMatch
-        XCTAssertTrue(hero.waitForHittable(timeout: 5))
-        hero.tap()
-        // The choice of scope and duration, over the resting sheet.
-        let everything = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Everything")).firstMatch
-        XCTAssertTrue(everything.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Grafana"].exists)
-        shoot("let-in-choice")
-        everything.tap()
-        let letIns = app.buttons.matching(identifier: "Let In")
-        // The button of the sheet in front, not the hero's behind it.
-        letIns.allElementsBoundByIndex.last { $0.isHittable }?.tap()
-        XCTAssertTrue(app.staticTexts["Nobody is knocking"].waitForExistence(timeout: 10), "the knock was answered")
-        XCTAssertTrue(attemptsTitle.exists, "the sheet is still there")
-        // A second time, cancelled: nothing changes and nothing is stuck.
-    }
-
-    func testTheLastRowScrollsClearOfTheRestingSheet() throws {
+    func testTheLastRowScrollsClearOfTheTabBar() throws {
         launch("sessions")
         let last = app.staticTexts["Everything · 6d left"].firstMatch
         XCTAssertTrue(last.waitForExistence(timeout: 5))
         for _ in 0..<3 { app.swipeUp() }
-        XCTAssertTrue(attemptsTitle.exists)
-        // The pill is about 20 points taller than its title on each side; the row must end above where the pill begins.
-        XCTAssertLessThan(last.frame.maxY, attemptsTitle.frame.minY - 12)
+        XCTAssertTrue(tabs.exists)
+        XCTAssertLessThan(last.frame.maxY, tabs.frame.minY)
         shoot("home-scrolled-to-end")
     }
 
@@ -149,7 +123,7 @@ final class AttemptsSheetUITests: XCTestCase {
         XCTAssertTrue(end.exists)
         let lastRow = app.staticTexts["Last request"].firstMatch
         XCTAssertTrue(lastRow.exists)
-        XCTAssertLessThan(lastRow.frame.maxY, attemptsTitle.frame.minY - 12)
+        XCTAssertLessThan(lastRow.frame.maxY, tabs.frame.minY)
         shoot("session-detail-scrolled-to-end")
         end.tap()
         XCTAssertTrue(app.staticTexts["End this session?"].waitForExistence(timeout: 5), "the confirmation is presented from the detail view")
@@ -162,7 +136,11 @@ final class AttemptsSheetUITests: XCTestCase {
         let inDialog = app.buttons.matching(identifier: "End Session").allElementsBoundByIndex.filter { $0.frame.width < 300 }
         XCTAssertEqual(inDialog.count, 1)
         inDialog[0].tap()
-        XCTAssertTrue(app.staticTexts["This browser is no longer in"].waitForExistence(timeout: 10))
+        // An ended session has nothing left to show: the app goes back to the list by itself.
+        let back = NSPredicate { _, _ in !end.exists }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: nil)], timeout: 10), .completed)
+        XCTAssertFalse(app.staticTexts["This browser is no longer in"].exists)
+        XCTAssertTrue(app.tabBars.buttons["Access"].isSelected)
     }
 
     func testEndAllAsksFirst() throws {
@@ -180,9 +158,6 @@ final class AttemptsSheetUITests: XCTestCase {
 }
 
 private extension XCUIElement {
-    /// Whether this element and the one it is compared with do not overlap vertically: this one ends above where the other begins.
-    func ends(above other: XCUIElement, by gap: CGFloat) -> Bool { frame.maxY <= other.frame.minY - gap }
-
     func waitForHittable(timeout: TimeInterval) -> Bool {
         let predicate = NSPredicate(format: "exists == true AND hittable == true")
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: self)], timeout: timeout) == .completed

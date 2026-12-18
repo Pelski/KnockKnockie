@@ -12,19 +12,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -32,6 +49,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
@@ -46,6 +65,7 @@ import media.togi.knockknockie.model.FieldKind
 import media.togi.knockknockie.model.FieldValue
 import media.togi.knockknockie.model.GateFormat
 import media.togi.knockknockie.model.LetInDuration
+import media.togi.knockknockie.model.SessionNames
 import media.togi.knockknockie.model.ServerActions
 import media.togi.knockknockie.model.ServerState
 
@@ -110,12 +130,10 @@ fun KnockDetailContent(
     val copy = rememberCopier(snackbars)
     val waiting = state.pending.any { it.id == request.id } && state.approve
     LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-        if (state.pending.any { it.id == request.id }) {
+        if (waiting) {
             item {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (waiting) LetInButton(request, { d, s -> actions.onApprove(request, d, s) }, enabled = request.id !in state.deciding, compact = false)
-                    RefuseButton(onClick = { actions.onDeny(request) }, enabled = request.id !in state.deciding, modifier = Modifier.fillMaxWidth())
-                }
+                if (rememberExpired(request.expiresAt)) Text(stringResource(R.string.knock_expired), Modifier.padding(16.dp))
+                else LetInControl(request, state, actions, Modifier.padding(16.dp))
                 HorizontalDivider()
             }
         }
@@ -137,6 +155,7 @@ fun SessionDetailContent(
 ) {
     val copy = rememberCopier(snackbars)
     LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        item { SessionNameRow(session.id, state.sessionNames[session.id], actions) }
         item {
             Text(
                 stringResource(R.string.session_grants_title),
@@ -163,6 +182,56 @@ fun SessionDetailContent(
         }
         items(fields, key = { it.kind.name }) { field -> FieldRow(field, now, zone, copy) }
     }
+}
+
+/** The name given to this session on this phone, with the way to change it. Nothing here is sent to the server. */
+@Composable
+private fun SessionNameRow(sessionId: String, name: String?, actions: ServerActions) {
+    var editing by rememberSaveable(sessionId) { mutableStateOf(false) }
+    ItemRow(
+        overline = stringResource(R.string.session_name),
+        headline = name ?: stringResource(R.string.session_name_none),
+        headlineColor = if (name == null) MaterialTheme.colorScheme.onSurfaceVariant else androidx.compose.ui.graphics.Color.Unspecified,
+        supporting = stringResource(R.string.session_name_local),
+        onClick = { editing = true },
+        trailing = { Icon(Icons.Default.Edit, contentDescription = null) },
+    )
+    if (editing) {
+        SessionNameDialog(
+            initial = name.orEmpty(),
+            onSave = {
+                editing = false
+                actions.onNameSession(sessionId, it)
+            },
+            onCancel = { editing = false },
+        )
+    }
+}
+
+/** Edits a session's name: Save keeps what was typed (trimmed; nothing typed clears the name), Cancel leaves it as it was. */
+@Composable
+private fun SessionNameDialog(initial: String, onSave: (String) -> Unit, onCancel: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf(initial) }
+    val focus = remember { FocusRequester() }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(stringResource(R.string.session_name)) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = SessionNames.clip(it) },
+                singleLine = true,
+                supportingText = { Text(stringResource(R.string.session_name_local)) },
+                trailingIcon = { if (text.isNotEmpty()) IconButton(onClick = { text = "" }) { Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.action_clear)) } },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { onSave(text) }),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+            )
+            LaunchedEffect(Unit) { focus.requestFocus() }
+        },
+        confirmButton = { TextButton(onClick = { onSave(text) }) { Text(stringResource(R.string.action_save)) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } },
+    )
 }
 
 @Composable

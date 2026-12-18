@@ -27,7 +27,7 @@ enum class StreamEvent {
 interface GateApi {
     suspend fun state(): GateState
 
-    suspend fun decide(body: DecisionBody): GateRequest
+    suspend fun decide(body: DecisionBody): DecisionAnswer
 
     /** Takes a refusal back; the block on its address is lifted and nothing is let in. */
     suspend fun undo(body: UndoBody): GateRequest

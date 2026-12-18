@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.flow
 import media.togi.knockknockie.api.ApiError
 import media.togi.knockknockie.api.AppRef
 import media.togi.knockknockie.api.Grant
+import media.togi.knockknockie.api.DecisionAnswer
 import media.togi.knockknockie.api.DecisionBody
 import media.togi.knockknockie.api.DeviceInfo
 import media.togi.knockknockie.api.EndingBody
@@ -75,13 +76,20 @@ class FakeApi : GateApi {
         return state
     }
 
-    override suspend fun decide(body: DecisionBody): GateRequest {
+    /** The shortest and longest session the fake server gives; null: it gives what is asked and says nothing, like a server that predates the answer. */
+    var sessionBounds: IntRange? = null
+
+    override suspend fun decide(body: DecisionBody): DecisionAnswer {
         decideFailure?.let { throw it }
         decisions += body
         val request = state.pending.first { it.id == body.requestId }
         state = state.copy(pending = state.pending.filterNot { it.id == body.requestId })
         if (body.decision != "approve") refused[request.id] = request
-        return request.copy(state = if (body.decision == "approve") RequestState.Approved else RequestState.Denied)
+        val approved = body.decision == "approve"
+        return DecisionAnswer(
+            request.copy(state = if (approved) RequestState.Approved else RequestState.Denied),
+            ttlSeconds = sessionBounds?.takeIf { approved }?.let { body.ttlSeconds.coerceIn(it) },
+        )
     }
 
     override suspend fun undo(body: media.togi.knockknockie.api.UndoBody): GateRequest {
@@ -158,6 +166,16 @@ class FakeStore(servers: List<PairedServer> = emptyList()) : ServerStore {
     override fun registeredPushToken(serverId: String): String? = tokens[serverId]
     override fun setRegisteredPushToken(serverId: String, token: String?) {
         if (token == null) tokens.remove(serverId) else tokens[serverId] = token
+    }
+    val savedLetIn = mutableMapOf<String, LetInDefaults>()
+    override fun letInDefaults(serverId: String): LetInDefaults = savedLetIn[serverId] ?: LetInDefaults.Initial
+    override fun setLetInDefaults(serverId: String, defaults: LetInDefaults?) {
+        if (defaults == null) savedLetIn.remove(serverId) else savedLetIn[serverId] = defaults
+    }
+    val savedSessionNames = mutableMapOf<String, Map<String, String>>()
+    override fun sessionNames(serverId: String): Map<String, String> = savedSessionNames[serverId].orEmpty()
+    override fun setSessionNames(serverId: String, names: Map<String, String>) {
+        if (names.isEmpty()) savedSessionNames.remove(serverId) else savedSessionNames[serverId] = names
     }
 }
 

@@ -12,7 +12,13 @@ struct SessionRowView: View {
     var body: some View {
         NavigationLink(value: Route.session(session.id)) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.headline)
+                // A name the person gave the browser leads; the host it came to stays visible under it.
+                if let name = model.name(of: session) {
+                    Text(verbatim: name).font(.headline)
+                    Text(verbatim: title).font(.subheadline)
+                } else {
+                    Text(verbatim: title).font(.headline)
+                }
                 Text(Self.who(session)).font(.footnote).foregroundStyle(.secondary)
                 ForEach(session.grants) { grant in
                     Label {

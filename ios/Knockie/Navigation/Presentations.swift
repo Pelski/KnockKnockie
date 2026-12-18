@@ -20,14 +20,17 @@ enum PendingEnd: Identifiable {
     }
 }
 
-/// What is presented over the home screen. The attempts sheet is always up, so every other sheet and dialog of the home screen is presented from it:
-/// a view under a presented sheet cannot present anything itself. Both the home list and the sheet read and write this.
+enum ServerTab {
+    case access, history, settings
+}
+
+/// Navigation and presentations shared by the selected server's tabs.
 @MainActor
 @Observable
 final class Presentations {
-    /// The request "Let in" is being chosen for
-    var letIn: KnockRequest?
-    var isShowingDevice = false
+    /// The request whose "Let In" options (how long, how far, whether to remember them) are being chosen. A plain "Let In" never sets this: it answers at once
+    /// with the server's saved defaults.
+    var letInOptions: KnockRequest?
     var isPairingAnother = false
     var isConfirmingEndAll = false
     /// A whole session or one grant that is about to be ended, until the person confirms
@@ -35,12 +38,13 @@ final class Presentations {
     /// A pairing proposed by a link opened outside the app
     var incoming: PairingProposal?
     var path: [Route] = []
-    var detent = PresentationDetent.height(Presentations.restingHeight)
+    var tab = ServerTab.access
 
-    /// How far content has to stop short of the bottom edge so its last row can be scrolled clear of the resting sheet.
-    static var contentClearance: CGFloat { restingHeight + 24 }
-
-    /// The height at which the attempts sheet rests: its handle, title and count.
-    static let restingHeight: CGFloat = 78
-    static var resting: PresentationDetent { .height(restingHeight) }
+    func showAccess() {
+        tab = .access
+        path.removeAll()
+        letInOptions = nil
+        confirmingEnd = nil
+        isConfirmingEndAll = false
+    }
 }

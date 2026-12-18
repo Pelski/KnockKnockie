@@ -25,19 +25,33 @@ struct KnockHints: View {
     var body: some View {
         let attempts = request.attemptsFromAddress.flatMap { $0 > 1 ? $0 : nil }
         if attempts != nil || request.letInBefore == true {
-            VStack(spacing: 2) {
+            HStack(spacing: 0) {
                 if let attempts {
-                    Label("\(attempts) attempts from this address today", systemImage: "arrow.counterclockwise")
-                        .foregroundStyle(.orange)
+                    Label {
+                        Text("\(attempts) tries today")
+                    } icon: {
+                        Image(systemName: "arrow.counterclockwise").foregroundStyle(.orange)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                if attempts != nil, request.letInBefore == true {
+                    Divider().frame(height: 14)
                 }
                 if request.letInBefore == true {
-                    Label("Let in before", systemImage: "checkmark.circle")
-                        .foregroundStyle(.green)
+                    Label {
+                        Text("Known device")
+                    } icon: {
+                        Image(systemName: "checkmark.circle").foregroundStyle(.green)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
             }
+            .frame(maxWidth: .infinity)
             .font(.footnote)
-            .labelStyle(.titleAndIcon)
-            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
         }
     }
 }

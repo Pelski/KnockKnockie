@@ -24,7 +24,6 @@ import media.togi.knockknockie.data.ServerAddress
 sealed interface Screen {
     /** The state of the selected server (or pairing, when there is none). */
     data object Home : Screen
-    data class Device(val serverId: String) : Screen
     data object Pair : Screen
 
     /** Scanning the pairing QR code, pushed from [Pair]. */
@@ -45,6 +44,9 @@ sealed interface Screen {
     data class EntryDetail(val entryId: String) : Screen
 }
 
+/** The tabs of the home screen: who is knocking or let in now, the history of attempts, and this phone's settings. */
+enum class HomeTab { Access, History, Settings }
+
 /** Why pairing did not work. */
 enum class PairFailure { BadAddress, InsecureAddress, NotAnOrigin, BadCode, TooManyAttempts, AlreadyPaired, TooManyDevices, KeyMismatch, Unreachable, ServerError, KeyFailed, Unknown }
 
@@ -64,6 +66,8 @@ data class AppState(
     val servers: List<PairedServer> = emptyList(),
     val selectedId: String? = null,
     val screen: Screen = Screen.Home,
+    /** The tab of the home screen; it stays while a detail screen is open and when it is left. */
+    val tab: HomeTab = HomeTab.Access,
     val pairing: PairingState = PairingState(),
     /** The knock to put first when several wait (the one a notification was about). */
     val focus: String? = null,
@@ -124,6 +128,11 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
             scope = viewModelScope,
             presence = { presence },
             onPending = { env.clearKnockNotifications(server.id, it) },
+            defaults = env.store.letInDefaults(server.id),
+            saveDefaults = { env.store.setLetInDefaults(server.id, it) },
+            sessionNames = env.store.sessionNames(server.id),
+            // A read that finishes after the server was forgotten must not bring its names back.
+            saveSessionNames = { if (mutableState.value.servers.any { s -> s.id == server.id }) env.store.setSessionNames(server.id, it) },
         )
         models[server.id] = model
         return model
@@ -165,15 +174,11 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
         if (mutableState.value.servers.none { it.id == serverId }) return
         models.values.forEach { it.stopEvents() }
         env.store.selectedId = serverId
-        mutableState.update { it.copy(selectedId = serverId, screen = Screen.Home, focus = null) }
+        mutableState.update { it.copy(selectedId = serverId, screen = Screen.Home, tab = HomeTab.Access, focus = null) }
         if (isForeground) onForeground()
     }
 
-    fun showDevice() {
-        mutableState.value.selected?.let { server ->
-            mutableState.update { it.copy(screen = Screen.Device(server.id), unpairFailure = null) }
-        }
-    }
+    fun showTab(tab: HomeTab) = mutableState.update { it.copy(tab = tab) }
 
     fun showPairing() {
         mutableState.update { it.copy(screen = Screen.Pair, pairing = PairingState()) }
@@ -193,6 +198,7 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
                 mutableState.update { it.copy(screen = Screen.Pair, pairing = PairingState()) }
                 true
             }
+            // The tab stays: back from a detail screen leaves the history where it was.
             else -> {
                 mutableState.update { it.copy(screen = Screen.Home, pairing = PairingState()) }
                 true
@@ -217,7 +223,7 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
 
     fun showEntry(entryId: String) = mutableState.update { it.copy(screen = Screen.EntryDetail(entryId)) }
 
-    /** A notification was tapped: show that server and, among several knocks, that one first. */
+    /** A notification was tapped: show that server's Access tab and, among several knocks, that one first. */
     fun openKnock(serverId: String?, requestId: String?, token: String?) {
         // The activity is exported: extras from any other app are ignored, only the app's own notifications carry the token.
         if (token == null || !java.security.MessageDigest.isEqual(token.toByteArray(), env.store.focusToken().toByteArray())) return
@@ -225,7 +231,7 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
         val target = servers.firstOrNull { it.id == serverId } ?: servers.firstOrNull { it.id == mutableState.value.selectedId }
         if (target == null) return
         if (target.id != mutableState.value.selectedId) select(target.id)
-        mutableState.update { it.copy(screen = Screen.Home, focus = requestId) }
+        mutableState.update { it.copy(screen = Screen.Home, tab = HomeTab.Access, focus = requestId) }
         viewModelScope.launch { model(target)?.refresh() }
     }
 
@@ -316,7 +322,7 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
                     env.store.selectedId = id
                     models.values.forEach { it.stopEvents() }
                     env.store.onboarded = true
-                    mutableState.update { it.copy(servers = servers, selectedId = id, screen = Screen.Paired(id), pairing = PairingState(), focus = null) }
+                    mutableState.update { it.copy(servers = servers, selectedId = id, screen = Screen.Paired(id), tab = HomeTab.Access, pairing = PairingState(), focus = null) }
                     if (isForeground) onForeground() else registerPush()
                 } catch (e: CancellationException) {
                     env.keys.delete(alias)
@@ -390,6 +396,8 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
         models.remove(serverId)?.stopEvents()
         env.keys.delete(server.keyAlias)
         env.store.setRegisteredPushToken(serverId, null)
+        env.store.setLetInDefaults(serverId, null)
+        env.store.setSessionNames(serverId, emptyMap())
         val servers = mutableState.value.servers.filterNot { it.id == serverId }
         env.store.saveServers(servers)
         val selected = if (mutableState.value.selectedId == serverId) servers.firstOrNull()?.id else mutableState.value.selectedId
@@ -399,6 +407,7 @@ class AppModel(private val env: AppEnvironment) : ViewModel() {
                 servers = servers,
                 selectedId = selected,
                 screen = if (servers.isEmpty()) Screen.Pair else Screen.Home,
+                tab = HomeTab.Access,
                 keyMissing = it.keyMissing - serverId,
                 unpairFailure = null,
                 focus = null,

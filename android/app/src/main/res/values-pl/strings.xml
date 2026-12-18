@@ -17,6 +17,7 @@
     <string name="action_forget_here">Usuń tylko z tego telefonu</string>
     <string name="action_end_all">Zakończ wszystkie</string>
     <string name="action_end_session">Zakończ sesję</string>
+    <string name="action_save">Zapisz</string>
 
     <!-- State screen -->
     <string name="loading">Wczytuję</string>
@@ -34,10 +35,19 @@
     <string name="scope_everything_hint">Każda aplikacja za tą bramką, nie tylko ta.</string>
     <string name="presence_scope_app">Tylko %1$s</string>
     <string name="presence_scope_all">Wszystko za tą bramką. To żądanie: %1$s</string>
-    <string name="let_in_description">Wpuść, wybierz zakres i czas</string>
+    <string name="let_in_summary">%1$s · %2$s</string>
+    <string name="let_in_options">Wybierz czas i zakres</string>
+    <string name="let_in_remember">Zapamiętaj dla tego serwera</string>
+    <string name="let_in_remember_hint">Następnym razem Wpuść od razu użyje tego czasu i zakresu.</string>
+    <string name="let_in_remember_everything_hint">Każde kolejne Wpuść na tym serwerze obejmie wszystko za tą bramką, bez pytania.</string>
     <string name="let_in_section">Wpuszczeni</string>
-    <string name="recent_attempts">Ostatnie próby</string>
+    <string name="tab_access">Dostęp</string>
+    <string name="tab_history">Historia</string>
+    <string name="tab_settings">Ustawienia</string>
     <string name="session_description">Sesja %1$s</string>
+    <string name="session_name">Nazwa sesji</string>
+    <string name="session_name_none">Bez nazwy</string>
+    <string name="session_name_local">Tylko na tym telefonie</string>
     <string name="servers_menu">Serwery</string>
     <string name="notice_offline">Serwer nie odpowiada. Decyzje poczekają.</string>
     <string name="notice_cannot_approve">Ten telefon nie może nikogo wpuszczać.</string>
@@ -83,7 +93,7 @@
     <string name="failure_unknown">Coś poszło nie tak</string>
 
     <!-- Device screen -->
-    <string name="device_title">Ten telefon</string>
+    <string name="action_pair_another">Sparuj kolejny serwer</string>
     <string name="device_fingerprint">Odcisk klucza</string>
     <string name="device_fingerprint_hint">Serwer pokazuje ten sam odcisk przy tym telefonie.</string>
     <string name="device_key_storage">Miejsce klucza</string>
@@ -173,18 +183,12 @@
     <string name="session_summary">%1$s · %2$s</string>
     <string name="grant_approved_by">Wpuścił(a): %1$s</string>
     <string name="grant_until">Kończy się %1$s · %2$s</string>
-    <string name="let_in_before">Wpuszczony wcześniej</string>
+    <string name="let_in_before">Znane urządzenie</string>
     <string name="nobody_knocking">Nikt nie puka</string>
     <string name="nobody_knocking_hint">Cisza pod drzwiami. Gdy ktoś zapuka do jednej z Twoich stron, zobaczysz to tutaj, a telefon da Ci znać.</string>
     <string name="last_knock_today">Ostatnie pukanie dziś o %1$s</string>
     <string name="last_knock_yesterday">Ostatnie pukanie wczoraj o %1$s</string>
     <string name="last_knock_on">Ostatnie pukanie: %1$s, %2$s</string>
-    <plurals name="browsers_in">
-        <item quantity="one">%1$d przeglądarka jest w środku</item>
-        <item quantity="few">%1$d przeglądarki są w środku</item>
-        <item quantity="many">%1$d przeglądarek jest w środku</item>
-        <item quantity="other">%1$d przeglądarki są w środku</item>
-    </plurals>
     <string name="nobody_in">Nikt nie jest teraz wpuszczony.</string>
     <string name="yes">Tak</string>
     <string name="no">Nie</string>
@@ -226,10 +230,10 @@
     <string name="field_count">Razy</string>
     <string name="field_id">Identyfikator</string>
     <plurals name="attempts_today">
-        <item quantity="one">%1$d próba z tego adresu w ciągu doby</item>
-        <item quantity="few">%1$d próby z tego adresu w ciągu doby</item>
-        <item quantity="many">%1$d prób z tego adresu w ciągu doby</item>
-        <item quantity="other">%1$d próby z tego adresu w ciągu doby</item>
+        <item quantity="one">%1$d próba dziś</item>
+        <item quantity="few">%1$d próby dziś</item>
+        <item quantity="many">%1$d prób dziś</item>
+        <item quantity="other">%1$d próby dziś</item>
     </plurals>
     <plurals name="span_days">
         <item quantity="one">%1$d dzień</item>
@@ -298,6 +302,7 @@
     <string name="field_undone_by">Cofnął</string>
     <string name="refused_snackbar">Odrzucono %1$s</string>
     <string name="action_undo">Cofnij</string>
+    <string name="approval_adjusted_snackbar">Czas wpuszczenia: %1$s zamiast %2$s. Serwer ogranicza, jak długo może trwać zgoda.</string>
     <string name="action_ask_again">Pozwól zapukać ponownie</string>
     <string name="blocked_section">Odrzuceni, nadal zablokowani</string>
     <string name="blocked_until">Zablokowany do %1$s</string>

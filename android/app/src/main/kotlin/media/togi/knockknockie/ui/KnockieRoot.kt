@@ -20,7 +20,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -70,6 +69,7 @@ import media.togi.knockknockie.model.AppModel
 import media.togi.knockknockie.model.AppState
 import media.togi.knockknockie.model.Details
 import media.togi.knockknockie.model.GateFormat
+import media.togi.knockknockie.model.HomeTab
 import media.togi.knockknockie.model.LetInDuration
 import media.togi.knockknockie.model.Screen
 import media.togi.knockknockie.model.ServerActions
@@ -129,15 +129,25 @@ fun KnockieRoot(model: AppModel) {
     }
 
     BackHandler(enabled = state.screen != Screen.Home && state.screen != Screen.Onboarding && !(state.screen == Screen.Pair && state.servers.isEmpty())) { model.back() }
+    // On History and Settings, back goes to Access (the first tab) before it leaves the app.
+    BackHandler(enabled = state.screen == Screen.Home && state.tab != HomeTab.Access && state.selected != null) { model.showTab(HomeTab.Access) }
 
     val selected = state.selected
+    // Kept here, not in the home screen, so a detail screen opened from the history leaves the filter, search and scroll as they were.
+    val history = rememberHistoryView(selected?.id)
     AppBackground {
-        when (val screen = state.screen) {
+        androidx.compose.animation.AnimatedContent(
+            state.screen,
+            contentKey = { it.motionKey },
+            transitionSpec = { screenTransition(forward = targetState.depth >= initialState.depth) },
+            label = "screen",
+        ) { screen ->
+        when (screen) {
             Screen.Onboarding -> OnboardingContent(model.pushAvailable, notificationsOn, allowNotifications, onFinish = model::finishOnboarding)
             Screen.Home -> if (selected == null) {
                 PairingScreen(model)
             } else {
-                HomeHost(model, selected, state.focus, state.keyMissing)
+                HomeHost(model, selected, state.focus, state.keyMissing, state.tab, history, notificationsOn)
             }
             Screen.Pair, is Screen.Paired -> {
                 PairingScreen(model)
@@ -145,14 +155,30 @@ fun KnockieRoot(model: AppModel) {
             }
             Screen.Scan -> ScanContent(onScanned = { model.receiveLink(it) }, onBack = { model.back() })
             Screen.PairManual -> ManualPairContent(state.pairing, model.defaultDeviceName, onPair = model::pairTyped, onBack = { model.back() })
-            is Screen.Device -> {
-                val server = state.servers.firstOrNull { it.id == screen.serverId }
-                if (server != null) PlainScaffold(stringResource(R.string.device_title), onBack = { model.back() }) { DeviceScreen(model, server, notificationsOn, it) }
-            }
             is Screen.KnockDetail, is Screen.SessionDetail, is Screen.EntryDetail -> if (selected != null) DetailHost(model, selected, screen)
+        }
         }
     }
 }
+
+/** Screens that should not animate between one another share a key: pairing and its confirmation sheet are one place. */
+private val Screen.motionKey: Any
+    get() = when (this) {
+        Screen.Pair, is Screen.Paired -> "pair"
+        is Screen.KnockDetail -> "knock-$requestId"
+        is Screen.SessionDetail -> "session-$sessionId"
+        is Screen.EntryDetail -> "entry-$entryId"
+        else -> this::class
+    }
+
+/** How deep a screen sits: going deeper slides in from the right, going back from the left. */
+private val Screen.depth: Int
+    get() = when (this) {
+        Screen.Onboarding, Screen.Home -> 0
+        Screen.Pair, is Screen.Paired -> 1
+        Screen.Scan, Screen.PairManual -> 2
+        is Screen.KnockDetail, is Screen.SessionDetail, is Screen.EntryDetail -> 1
+    }
 
 /** A screen with a small top app bar and, when [onBack] is given, a back arrow. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -210,9 +236,9 @@ private fun rememberActions(model: ServerModel, onRefresh: () -> Unit): ServerAc
     val haptic = LocalHapticFeedback.current
     return remember(model) {
         object : ServerActions by model {
-            override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope) {
+            override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean) {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                model.onApprove(request, duration, scope)
+                model.onApprove(request, duration, scope, remember)
             }
 
             override fun onDeny(request: GateRequest) {
@@ -227,7 +253,7 @@ private fun rememberActions(model: ServerModel, onRefresh: () -> Unit): ServerAc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HomeHost(model: AppModel, server: PairedServer, focus: String?, keyMissing: Set<String>) {
+private fun HomeHost(model: AppModel, server: PairedServer, focus: String?, keyMissing: Set<String>, tab: HomeTab, history: HistoryView, notificationsOn: Boolean) {
     val serverModel: ServerModel? = remember(server.id, server.keyId) { model.model(server) }
     val appState by model.state.collectAsStateWithLifecycle()
     if (serverModel == null || server.id in keyMissing) {
@@ -265,13 +291,14 @@ private fun HomeHost(model: AppModel, server: PairedServer, focus: String?, keyM
         state = state,
         actions = actions,
         nav = nav,
+        tab = tab,
+        onTab = model::showTab,
+        history = history,
         focus = focus,
         isRefreshing = refreshing,
         serverAddress = server.url,
         title = { ServerTitle(appState.servers, server, model) },
-        barActions = {
-            IconButton(onClick = model::showDevice) { Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.device_title)) }
-        },
+        settings = { DeviceScreen(model, server, notificationsOn, it) },
     )
 }
 
@@ -300,7 +327,8 @@ private fun DetailHost(model: AppModel, server: PairedServer, screen: Screen) {
             }
             is Screen.SessionDetail -> {
                 val session = state.sessions.firstOrNull { it.id == screen.sessionId }
-                if (session == null) GoneNotice(modifier) { model.back() }
+                // A session that was ended or ran out has nothing left to show: go back to the list.
+                if (session == null) androidx.compose.runtime.LaunchedEffect(screen.sessionId) { model.back() }
                 else SessionDetailContent(session, state, actions, Details.session(session), now, zone, snackbars, modifier)
             }
             is Screen.EntryDetail -> {
@@ -337,6 +365,7 @@ private fun DeviceScreen(model: AppModel, server: PairedServer, notificationsOn:
         unpairFailure = appState.unpairFailure,
         onUnpair = { model.unpair(server.id) },
         onForget = { model.forget(server.id) },
+        onPairAnother = model::showPairing,
         onOpenNotificationSettings = { openNotificationSettings(context) },
         onOpenLanguageSettings = if (Build.VERSION.SDK_INT >= 33) ({ openLanguageSettings(context) }) else null,
         icon = icon,

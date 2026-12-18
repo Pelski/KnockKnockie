@@ -3,20 +3,30 @@ package media.togi.knockknockie.ui
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -28,10 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import media.togi.knockknockie.R
@@ -39,7 +51,7 @@ import media.togi.knockknockie.api.ApprovalScope
 import media.togi.knockknockie.api.GateRequest
 import media.togi.knockknockie.model.AppLabel
 import media.togi.knockknockie.model.GateFormat
-import media.togi.knockknockie.model.LetInDuration
+import media.togi.knockknockie.model.LetInDefaults
 import media.togi.knockknockie.model.ServerActions
 import media.togi.knockknockie.model.ServerState
 
@@ -49,26 +61,92 @@ fun requestMeta(request: GateRequest): String =
     listOfNotNull(GateFormat.place(request.ip, request.country), request.client.summaryOrNull())
         .takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: stringResource(R.string.unknown_browser)
 
-/** The "Let in" button; it opens the choice of scope and duration. */
+/** What a tap on "Let in" approves, in words: "1 hour · Only Grafana", or "1 hour · Everything". */
 @Composable
-fun LetInButton(request: GateRequest, onChoose: (LetInDuration, ApprovalScope) -> Unit, enabled: Boolean, compact: Boolean, modifier: Modifier = Modifier) {
-    var open by remember { mutableStateOf(false) }
-    val description = stringResource(R.string.let_in_description)
-    val label: @Composable () -> Unit = { Text(stringResource(R.string.action_let_in)) }
-    if (compact) {
-        FilledTonalButton(onClick = { open = true }, enabled = enabled, modifier = modifier.semantics { contentDescription = description }) { label() }
-    } else {
-        Button(onClick = { open = true }, enabled = enabled, modifier = modifier.fillMaxWidth().semantics { contentDescription = description }) { label() }
+fun letInSummary(request: GateRequest, defaults: LetInDefaults): String = stringResource(
+    R.string.let_in_summary,
+    stringResource(defaults.duration.labelRes),
+    if (defaults.scope == ApprovalScope.All) stringResource(R.string.scope_everything) else request.app.name,
+)
+
+/** Only the bottom two actions decide. The row above them shows and edits the current settings. */
+@Composable
+fun LetInControl(request: GateRequest, state: ServerState, actions: ServerActions, modifier: Modifier = Modifier) {
+    if (!state.approve) return
+    var open by remember(request.id) { mutableStateOf(false) }
+    val busy = request.id in state.deciding
+    val defaults = state.letInDefaults
+    val summary = letInSummary(request, defaults)
+    val everything = defaults.scope == ApprovalScope.All
+    val options = stringResource(R.string.let_in_options)
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            onClick = { open = true },
+            enabled = !busy,
+            shape = RoundedCornerShape(16.dp),
+            color = if (everything) colors.errorContainer else colors.surfaceContainerHigh,
+            contentColor = if (everything) colors.onErrorContainer else colors.onSurface,
+            modifier = Modifier.fillMaxWidth().semantics { contentDescription = options },
+        ) {
+            Row(
+                Modifier.heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (everything) Icon(Icons.Default.Warning, contentDescription = null)
+                Column(Modifier.weight(1f)) {
+                    Text(summary, style = MaterialTheme.typography.titleSmall)
+                    if (everything) Text(stringResource(R.string.scope_everything_hint), style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(painterResource(R.drawable.ic_tune), contentDescription = null, tint = if (everything) colors.onErrorContainer else colors.primary)
+            }
+        }
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.3f) 1 else 2,
+        ) {
+            val item = Modifier.weight(1f).heightIn(min = 52.dp)
+            val padding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+            Button(
+                onClick = { actions.onDeny(request) },
+                enabled = !busy,
+                modifier = item,
+                contentPadding = padding,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.error, contentColor = colors.onError),
+            ) {
+                Icon(Icons.Default.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_refuse))
+            }
+            Button(
+                onClick = { actions.onApprove(request, defaults.duration, defaults.scope) },
+                enabled = !busy,
+                modifier = item.semantics { stateDescription = summary },
+                contentPadding = padding,
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.action_let_in))
+            }
+        }
     }
     if (open) {
-        LetInSheet(request, onChoose = { duration, scope ->
-            open = false
-            onChoose(duration, scope)
-        }, onDismiss = { open = false })
+        LetInSheet(
+            request,
+            initial = defaults,
+            onConfirm = { duration, scope, remember ->
+                open = false
+                actions.onApprove(request, duration, scope, remember)
+            },
+            onDismiss = { open = false },
+        )
     }
 }
 
-/** What the request is for: the application's name above the host, or just the host when the application is the host. */
 /** The host with the path the visitor asked for, when there is one beyond the root. */
 fun hostAndPath(request: GateRequest): String = request.host + (request.path?.takeIf { it.isNotEmpty() && it != "/" } ?: "")
 
@@ -89,7 +167,25 @@ private fun AppAndHost(request: GateRequest, appStyle: androidx.compose.ui.text.
 @Composable
 private fun failureLine(state: ServerState, request: GateRequest): String? = state.failures[request.id]?.let { stringResource(it.messageRes) }
 
-/** What the server knows about this address: how often it knocked today and whether it was let in before. Null when it says nothing. */
+/** "6 tries today │ Let in before": short facts about this address, side by side. */
+@Composable
+fun RequestHints(request: GateRequest, modifier: Modifier = Modifier) {
+    val attempts = request.attemptsFromAddress?.takeIf { it > 1 }
+    val before = request.letInBefore == true
+    if (attempts == null && !before) return
+    Row(
+        modifier.fillMaxWidth().height(IntrinsicSize.Min).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val style = MaterialTheme.typography.bodySmall
+        val half = Modifier.weight(1f)
+        if (attempts != null) Text(pluralStringResource(R.plurals.attempts_today, attempts, attempts), half, style = style, maxLines = 1, textAlign = TextAlign.Center)
+        if (attempts != null && before) androidx.compose.material3.VerticalDivider(Modifier.padding(vertical = 2.dp))
+        if (before) Text(stringResource(R.string.let_in_before), half, style = style, maxLines = 1, textAlign = TextAlign.Center)
+    }
+}
+
+/** The same facts in one line, for a compact row. Null when the server says nothing. */
 @Composable
 fun requestHistory(request: GateRequest): String? {
     val parts = listOfNotNull(
@@ -99,17 +195,11 @@ fun requestHistory(request: GateRequest): String? {
     return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
-/** The only knock: the screen's subject. The host, the code as the one large thing, who, the time left as a thin bar, two answers. */
 @Composable
 fun KnockHero(request: GateRequest, state: ServerState, actions: ServerActions, modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     val isOver = rememberExpired(request.expiresAt)
-    val deciding = request.id in state.deciding
-    val settled = state.pending.none { it.id == request.id }
-    val canAct = !isOver && !deciding && state.approve
     Column(
-        modifier
-            .fillMaxWidth()
-            .padding(top = 32.dp, bottom = 24.dp),
+        modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -125,37 +215,33 @@ fun KnockHero(request: GateRequest, state: ServerState, actions: ServerActions, 
             color = codeColor,
         )
         CodeDotsView(request.id, request.code, dimmed = isOver)
-        // Nothing here is cut: host, address and code are what is signed, and "Let in" is on this screen.
-        MetaLine(requestMeta(request), textAlign = TextAlign.Center, maxLines = Int.MAX_VALUE)
-        requestHistory(request)?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
         DeadlineBar(request.createdAt, request.expiresAt, Modifier.fillMaxWidth(), isOver = isOver)
+        // The browser row and the decision belong together: a small gap, no separator.
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ListItem(
+            onClick = onOpen,
+            colors = rowColors(),
+            leadingContent = { Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = { Icon(Icons.Default.Info, contentDescription = stringResource(R.string.action_details)) },
+            supportingContent = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    GateFormat.place(request.ip, request.country)?.let { Text(it) }
+                    RequestHints(request)
+                }
+            },
+        ) {
+            Text(request.client.summaryOrNull() ?: stringResource(R.string.unknown_browser), style = MaterialTheme.typography.titleMedium)
+        }
         failureLine(state, request)?.let {
-            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
         }
         when {
-            settled -> TextButton(onClick = { actions.onDismiss(request) }) { Text(stringResource(R.string.action_close)) }
-            isOver -> Text(stringResource(R.string.knock_expired), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else -> Column(Modifier.widthIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (state.approve) {
-                    LetInButton(request, { duration, scope -> actions.onApprove(request, duration, scope) }, enabled = canAct, compact = false)
-                }
-                RefuseButton(onClick = { actions.onDeny(request) }, enabled = !deciding, modifier = Modifier.fillMaxWidth())
-                if (deciding) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
-            }
+            state.pending.none { it.id == request.id } -> TextButton(onClick = { actions.onDismiss(request) }) { Text(stringResource(R.string.action_close)) }
+            isOver -> Text(stringResource(R.string.knock_expired), style = MaterialTheme.typography.titleSmall)
+            else -> LetInControl(request, state, actions)
         }
-        TextButton(onClick = onOpen) { Text(stringResource(R.string.action_details)) }
+        }
     }
-}
-
-/** Refuse: a tonal button in the scheme's error colours (a fill, not an outline). */
-@Composable
-fun RefuseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    FilledTonalButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer),
-    ) { Text(stringResource(R.string.action_refuse)) }
 }
 
 /**
@@ -166,7 +252,6 @@ fun RefuseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bo
 @Composable
 fun KnockRow(request: GateRequest, state: ServerState, actions: ServerActions, modifier: Modifier = Modifier, onOpen: () -> Unit = {}) {
     val isOver = rememberExpired(request.expiresAt)
-    val deciding = request.id in state.deciding
     val settled = state.pending.none { it.id == request.id }
     Column(modifier) {
         ListItem(
@@ -191,12 +276,7 @@ fun KnockRow(request: GateRequest, state: ServerState, actions: ServerActions, m
                         when {
                             settled -> TextButton(onClick = { actions.onDismiss(request) }) { Text(stringResource(R.string.action_close)) }
                             isOver -> Text(stringResource(R.string.knock_expired), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            else -> {
-                                TextButton(onClick = { actions.onDeny(request) }, enabled = !deciding, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                                    Text(stringResource(R.string.action_refuse))
-                                }
-                                if (state.approve) LetInButton(request, { duration, scope -> actions.onApprove(request, duration, scope) }, enabled = !deciding, compact = true)
-                            }
+                            else -> LetInControl(request, state, actions)
                         }
                     }
                 }

@@ -5,7 +5,7 @@ import Synchronization
 /// What the app asks of one server. Implemented by the real client and by whatever stands in for it.
 public protocol KnockBackend: Sendable {
     func state() async throws -> ServerState
-    func decide(_ input: DecisionInput) async throws -> KnockRequest
+    func decide(_ input: DecisionInput) async throws -> DecisionAnswer
     func end(_ input: EndingInput) async throws -> [KnockSession]
     func undo(_ input: UndoInput) async throws -> KnockRequest
     func registerPush(_ registration: PushRegistration) async throws
@@ -46,8 +46,8 @@ public struct KnockAPI: KnockBackend {
         try await call("GET", "/v1/state", as: ServerState.self)
     }
 
-    public func decide(_ input: DecisionInput) async throws -> KnockRequest {
-        try await call("POST", "/v1/decisions", body: input, as: DecisionAnswer.self).request
+    public func decide(_ input: DecisionInput) async throws -> DecisionAnswer {
+        try await call("POST", "/v1/decisions", body: input, as: DecisionAnswer.self)
     }
 
     public func end(_ input: EndingInput) async throws -> [KnockSession] {

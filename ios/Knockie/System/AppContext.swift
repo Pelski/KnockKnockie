@@ -24,25 +24,35 @@ final class AppContext {
         let scenario: DemoScenario? = nil
         #endif
         demo = scenario
+        // Per server, how long and how far a plain "Let In" lets a browser in. In demo mode it lives in memory only, so no demo or UI test reads or writes the person's real settings.
+        let approvalDefaults: any ApprovalDefaultsStore
+        // The names given to browsers that are in stay on this phone, in the same way: in memory only in demo mode.
+        let sessionNames: any SessionNameStore
         #if DEBUG
         if let scenario {
             let servers = DemoServers(scenario: scenario)
             demoServers = servers
             store = MemoryServerStore()
             keys = MemoryKeyStore()
+            approvalDefaults = MemoryApprovalDefaultsStore()
+            sessionNames = MemorySessionNameStore()
             transport = servers
         } else {
             demoServers = nil
             store = FileServerStore.standard()
             keys = KeychainKeyStore()
+            approvalDefaults = UserDefaultsApprovalDefaultsStore(.standard)
+            sessionNames = UserDefaultsSessionNameStore(.standard)
             transport = URLSessionTransport()
         }
         #else
         store = FileServerStore.standard()
         keys = KeychainKeyStore()
+        approvalDefaults = UserDefaultsApprovalDefaultsStore(.standard)
+        sessionNames = UserDefaultsSessionNameStore(.standard)
         transport = URLSessionTransport()
         #endif
-        app = AppModel(store: store, keys: keys, transport: transport, deviceName: name)
+        app = AppModel(store: store, keys: keys, transport: transport, approvalDefaults: approvalDefaults, sessionNames: sessionNames, deviceName: name)
         if scenario == nil {
             app.presence = SystemPresence()
             app.notifications = SystemNotifications()

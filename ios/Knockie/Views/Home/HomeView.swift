@@ -1,7 +1,7 @@
 import KnockieCore
 import SwiftUI
 
-/// The home screen of one server: whoever is knocking now, then the browsers that are in. The history of attempts is a sheet that rests at the bottom.
+/// The Access tab of one server: whoever is knocking now, then the browsers that are in.
 struct HomeView: View {
     let app: AppModel
     let model: ServerModel
@@ -13,28 +13,27 @@ struct HomeView: View {
                 content
             }
             .brandBackground()
-            .overlay(alignment: .bottom) {
+            .contentMargins(.top, 8, for: .scrollContent)
+            .safeAreaInset(edge: .bottom) {
                 if let offer = model.refusalOffer {
                     UndoBanner(offer: offer, model: model)
                         .padding(.horizontal)
-                        .padding(.bottom, Presentations.restingHeight + 12)
+                        .padding(.bottom, 12)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                } else if let notice = model.approvalNotice {
+                    ApprovalNoticeBanner(notice: notice, model: model)
+                        .padding(.horizontal)
+                        .padding(.bottom, 12)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
             .animation(.smooth, value: model.refusalOffer)
-            // The attempts sheet rests over the bottom of the screen: the last row can always be scrolled clear of it.
-            .contentMargins(.bottom, Presentations.contentClearance, for: .scrollContent)
-            .contentMargins(.bottom, Presentations.contentClearance, for: .scrollIndicators)
+            .animation(.smooth, value: model.approvalNotice)
             .navigationTitle(serverTitle)
-            // The server's name is the large title, on the same row as the settings button: an inline bar whose leading item is the title.
+            // The server's name is the large title: an inline bar whose leading item is the title (it switches servers).
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
-            .toolbar {
-                titleItem
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("This phone", systemImage: "key.horizontal") { presentations.isShowingDevice = true }
-                }
-            }
+            .toolbar { titleItem }
             .refreshable { await model.refresh() }
             .navigationDestination(for: Route.self) { route in
                 switch route {
@@ -44,6 +43,7 @@ struct HomeView: View {
             }
             .animation(.smooth, value: model.waiting.map(\.id))
             .animation(.smooth, value: model.sessions.map(\.id))
+            .animation(.smooth, value: model.blocked.map(\.id))
         }
         .sensoryFeedback(trigger: model.lastDecision) { _, event in
             guard let event else { return nil }
@@ -67,10 +67,8 @@ struct HomeView: View {
     @ViewBuilder private var emptyFacts: some View {
         VStack(spacing: 4) {
             if let last = model.lastKnock {
-                Text("Last knock: \(Format.dayAndTime(last.at))")
-            }
-            if !model.sessions.isEmpty {
-                Text("\(model.sessions.count) browsers are in")
+                // Not shown, but its line is kept so the layout does not shift.
+                Text("Last knock: \(Format.dayAndTime(last.at))").hidden()
             }
         }
         .font(.subheadline)
@@ -123,7 +121,7 @@ struct HomeView: View {
             } description: {
                 Text("It may have been removed there, or this phone's clock is far off.")
             } actions: {
-                Button("Open This Phone's Details") { presentations.isShowingDevice = true }.buttonStyle(.bordered)
+                Button("Open This Phone's Details") { presentations.tab = .settings }.buttonStyle(.bordered)
             }
             .listRowBackground(Color.clear)
         case .ready:
@@ -138,7 +136,6 @@ struct HomeView: View {
         if let hero {
             Section {
                 HeroCard(request: hero, model: model, presentations: presentations).id(hero.id)
-                NavigationLink(value: Route.knock(hero.id)) { Label("Details", systemImage: "info.circle") }
             }
         }
         let rest = waiting.filter { $0.id != hero?.id }
@@ -150,9 +147,12 @@ struct HomeView: View {
             }
         }
         if waiting.isEmpty {
-            EmptyStateView(title: "Nobody is knocking", message: "When someone asks to be let in, you will get a notification and see them here.", illustrationSize: illustrationSize) {
+            EmptyStateView(title: "Nobody is knocking", message: "When someone asks to be let in, you will get a notification and see them here.", illustrationSize: illustrationSize, showsMessage: false) {
                 emptyFacts
             }
+            // More room above the door than below it: it sits lower, closer to the list it leads into.
+            .padding(.top, 24)
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         }

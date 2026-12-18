@@ -1,7 +1,7 @@
 import KnockieCore
 import SwiftUI
 
-/// "Refused" with an Undo, for a few seconds after a refusal: the quick way out of a mistake. It rests above the attempts sheet's handle.
+/// A short-lived way to undo a refusal without leaving Access.
 struct UndoBanner: View {
     let offer: RefusalOffer
     let model: ServerModel
@@ -28,6 +28,34 @@ struct UndoBanner: View {
             try? await Task.sleep(for: .seconds(Self.seconds))
             guard !Task.isCancelled else { return }
             model.clearRefusalOffer()
+        }
+    }
+}
+
+/// A short-lived note that the server let a browser in for another time than the one chosen.
+struct ApprovalNoticeBanner: View {
+    let notice: AdjustedApproval
+    let model: ServerModel
+    /// How long it stays
+    static let seconds = 8
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label {
+                Text("Let in for \(Format.span(seconds: notice.grantedSeconds)), not \(Format.span(seconds: notice.askedSeconds)). The server limits how long an approval lasts.")
+            } icon: {
+                Image(systemName: "clock.badge.exclamationmark.fill").foregroundStyle(.orange)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding()
+        .background(.regularMaterial, in: .rect(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+        .accessibilityElement(children: .combine)
+        .task(id: notice.serial) {
+            try? await Task.sleep(for: .seconds(Self.seconds))
+            guard !Task.isCancelled else { return }
+            model.clearApprovalNotice()
         }
     }
 }

@@ -2,30 +2,35 @@ package media.togi.knockknockie.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -33,22 +38,41 @@ import media.togi.knockknockie.R
 import media.togi.knockknockie.api.ApprovalScope
 import media.togi.knockknockie.api.GateRequest
 import media.togi.knockknockie.model.AppLabel
+import media.togi.knockknockie.model.LetInDefaults
 import media.togi.knockknockie.model.LetInDuration
 
-/** "Let in": what it covers and for how long. Tapping a duration lets the browser in. */
+/**
+ * "Let in" with options: what it covers and for how long, for this one approval. It starts at the server's defaults;
+ * "Let in" approves with what is chosen, and only an explicit "Remember for this server" changes the defaults.
+ * Dismissing the sheet does nothing.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LetInSheet(request: GateRequest, onChoose: (LetInDuration, ApprovalScope) -> Unit, onDismiss: () -> Unit) {
+fun LetInSheet(
+    request: GateRequest,
+    initial: LetInDefaults,
+    onConfirm: (LetInDuration, ApprovalScope, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Expanded)) {
-        LetInChoice(request, onChoose)
+        LetInChoice(request, onConfirm, onCancel = onDismiss, initial = initial)
     }
 }
 
-/** The content of the sheet, on its own so it can be previewed. The scope starts at "only this application": the narrower one. */
+/** The content of the sheet, on its own so it can be previewed. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LetInChoice(request: GateRequest, onChoose: (LetInDuration, ApprovalScope) -> Unit, modifier: Modifier = Modifier, initial: ApprovalScope = ApprovalScope.App) {
-    var scope by rememberSaveable { mutableStateOf(initial) }
+fun LetInChoice(
+    request: GateRequest,
+    onConfirm: (LetInDuration, ApprovalScope, Boolean) -> Unit,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier,
+    initial: LetInDefaults = LetInDefaults.Initial,
+) {
+    var scope by rememberSaveable { mutableStateOf(initial.scope) }
+    var duration by rememberSaveable { mutableStateOf(initial.duration) }
+    // Never on by itself: a one-off choice must not become what the next tap approves.
+    var keep by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Text(
             stringResource(R.string.let_in_title, request.host),
@@ -98,9 +122,37 @@ fun LetInChoice(request: GateRequest, onChoose: (LetInDuration, ApprovalScope) -
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            LetInDuration.entries.forEach { duration ->
-                AssistChip(onClick = { onChoose(duration, scope) }, label = { Text(stringResource(duration.labelRes)) })
+            LetInDuration.entries.forEach { option ->
+                FilterChip(selected = duration == option, onClick = { duration = option }, label = { Text(stringResource(option.labelRes)) })
             }
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .toggleable(value = keep, role = Role.Switch, onValueChange = { keep = it })
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.let_in_remember), style = MaterialTheme.typography.bodyLarge)
+                val everything = keep && scope == ApprovalScope.All
+                Text(
+                    stringResource(if (everything) R.string.let_in_remember_everything_hint else R.string.let_in_remember_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (everything) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = keep, onCheckedChange = null)
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
+            Button(onClick = { onConfirm(duration, scope, keep) }) { Text(stringResource(R.string.action_let_in)) }
         }
     }
 }

@@ -23,7 +23,7 @@
         }
       }
     },
-    "%lld attempts from this address today": {
+    "%lld tries today": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -32,13 +32,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld attempt from this address today"
+                  "value": "%lld try today"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld attempts from this address today"
+                  "value": "%lld tries today"
                 }
               }
             }
@@ -47,134 +47,28 @@
         "pl": {
           "variations": {
             "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld próba dziś"
+                }
+              },
               "few": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld próby z tego adresu dzisiaj"
+                  "value": "%lld próby dziś"
                 }
               },
               "many": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld prób z tego adresu dzisiaj"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld próba z tego adresu dzisiaj"
+                  "value": "%lld prób dziś"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld próby z tego adresu dzisiaj"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld browsers are in": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld browser is in"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld browsers are in"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld przeglądarki są w środku"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld przeglądarek jest w środku"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld przeglądarka jest w środku"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld przeglądarki są w środku"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld shown": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld shown"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld shown"
-                }
-              }
-            }
-          }
-        },
-        "pl": {
-          "variations": {
-            "plural": {
-              "few": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Pokazano: %lld"
-                }
-              },
-              "many": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Pokazano: %lld"
-                }
-              },
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Pokazano: %lld"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Pokazano: %lld"
+                  "value": "%lld próby dziś"
                 }
               }
             }
@@ -288,6 +182,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Powiadomienie od Knockie: ktoś puka."
+          }
+        }
+      }
+    },
+    "Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dostęp"
           }
         }
       }
@@ -409,17 +314,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zapytał"
-          }
-        }
-      }
-    },
-    "Attempts": {
-      "extractionState": "manual",
-      "localizations": {
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Próby"
           }
         }
       }
@@ -589,6 +483,17 @@
         }
       }
     },
+    "Clear Name": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usuń nazwę"
+          }
+        }
+      }
+    },
     "Close": {
       "extractionState": "manual",
       "localizations": {
@@ -640,6 +545,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Porównaj odcisk ze stroną Urządzenia w konsoli. Jeśli się różni, usuń tam telefon i sparuj go ponownie."
+          }
+        }
+      }
+    },
+    "Confirms it is you first": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Najpierw potwierdza, że to ty"
           }
         }
       }
@@ -816,6 +732,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Każdy wygasa osobno. Przesuń lub przytrzymaj, żeby zakończyć tylko jeden."
+          }
+        }
+      }
+    },
+    "Edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj"
+          }
+        }
+      }
+    },
+    "Edit session name": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edytuj nazwę sesji"
           }
         }
       }
@@ -1007,6 +945,28 @@
         }
       }
     },
+    "From now on, Let In lets browsers into every application behind this gate. Duration: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od teraz „Wpuść” wpuszcza przeglądarki do każdej aplikacji za tą bramką. Czas: %@."
+          }
+        }
+      }
+    },
+    "From now on, Let In uses %@ for this server.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Od teraz „Wpuść” stosuje dla tego serwera: %@."
+          }
+        }
+      }
+    },
     "Get Started": {
       "extractionState": "manual",
       "localizations": {
@@ -1025,6 +985,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grafitowa"
+          }
+        }
+      }
+    },
+    "History": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Historia"
           }
         }
       }
@@ -1161,6 +1132,23 @@
         }
       }
     },
+    "Known device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Known device"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Znane urządzenie"
+          }
+        }
+      }
+    },
     "Last knock: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1205,13 +1193,24 @@
         }
       }
     },
-    "Let In…": {
+    "Let In Options": {
       "extractionState": "manual",
       "localizations": {
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wpuść…"
+            "value": "Opcje wpuszczania"
+          }
+        }
+      }
+    },
+    "Let In: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wpuść: %@"
           }
         }
       }
@@ -1267,6 +1266,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wpuszczony na"
+          }
+        }
+      }
+    },
+    "Let in for %@, not %@. The server limits how long an approval lasts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Czas wpuszczenia: %@ zamiast %@. Serwer ogranicza, jak długo może trwać zgoda."
           }
         }
       }
@@ -1414,6 +1424,17 @@
         }
       }
     },
+    "Not set": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nie ustawiono"
+          }
+        }
+      }
+    },
     "Only %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1425,6 +1446,28 @@
         }
       }
     },
+    "Only on this phone": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko na tym telefonie"
+          }
+        }
+      }
+    },
+    "Only the application that asks": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko aplikacja, która puka"
+          }
+        }
+      }
+    },
     "Only this application": {
       "extractionState": "manual",
       "localizations": {
@@ -1432,6 +1475,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tylko ta aplikacja"
+          }
+        }
+      }
+    },
+    "Only this time. Let In keeps using %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko tym razem. „Wpuść” nadal stosuje: %@."
           }
         }
       }
@@ -1667,6 +1721,17 @@
         }
       }
     },
+    "Remember for this server": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapamiętaj dla tego serwera"
+          }
+        }
+      }
+    },
     "Remove %@ from this phone?": {
       "extractionState": "manual",
       "localizations": {
@@ -1707,6 +1772,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Żądania"
+          }
+        }
+      }
+    },
+    "Save": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zapisz"
           }
         }
       }
@@ -1762,6 +1838,34 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sesja %@"
+          }
+        }
+      }
+    },
+    "Session name": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nazwa sesji"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ustawienia"
           }
         }
       }

@@ -26,6 +26,8 @@ public final class AppModel {
     @ObservationIgnored public var notifications: (any DeliveredNotifications)?
     @ObservationIgnored private let store: any ServerStore
     @ObservationIgnored private let keys: any KeyStore
+    @ObservationIgnored private let approvalDefaults: any ApprovalDefaultsStore
+    @ObservationIgnored private let sessionNames: any SessionNameStore
     @ObservationIgnored private let transport: any HTTPTransport
     @ObservationIgnored private let deviceName: String
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -33,10 +35,12 @@ public final class AppModel {
     @ObservationIgnored private var push: (token: String, environment: PushRegistration.Environment)?
     @ObservationIgnored private var isRunning = false
 
-    public init(store: any ServerStore, keys: any KeyStore, transport: any HTTPTransport, deviceName: String = "iPhone", now: @escaping @Sendable () -> Date = { Date() },
-                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    public init(store: any ServerStore, keys: any KeyStore, transport: any HTTPTransport, approvalDefaults: any ApprovalDefaultsStore = MemoryApprovalDefaultsStore(),
+                sessionNames: any SessionNameStore = MemorySessionNameStore(), deviceName: String = "iPhone", now: @escaping @Sendable () -> Date = { Date() }, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.store = store
         self.keys = keys
+        self.approvalDefaults = approvalDefaults
+        self.sessionNames = sessionNames
         self.transport = transport
         self.deviceName = deviceName
         self.now = now
@@ -51,7 +55,7 @@ public final class AppModel {
         let stored = try? keys.key(for: server.id)
         let key = stored ?? UnavailableKey()
         let model = ServerModel(server: server, backend: KnockAPI(base: server.address.url, key: key, transport: transport, now: now), key: key,
-                                hasKey: stored != nil && stored?.keyID == server.keyID, now: now, sleep: sleep)
+                                hasKey: stored != nil && stored?.keyID == server.keyID, approvalDefaults: approvalDefaults, sessionNames: sessionNames, now: now, sleep: sleep)
         model.presence = presence
         model.didRead = { [weak self] _ in self?.serverRead() }
         return model
@@ -138,6 +142,8 @@ public final class AppModel {
         servers.removeAll { $0.id == model.id }
         store.save(store.load().filter { $0.id != model.id })
         keys.removeKey(for: model.id)
+        approvalDefaults.remove(for: model.id)
+        sessionNames.remove(for: model.id)
         if selectedID == model.id { selectedID = servers.first?.id }
     }
 

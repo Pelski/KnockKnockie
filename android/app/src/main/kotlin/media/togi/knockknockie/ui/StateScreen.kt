@@ -36,12 +36,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import media.togi.knockknockie.R
@@ -65,11 +66,9 @@ interface HomeNav {
 }
 
 /**
- * The state of one server: whoever is knocking is the hero (several are rows), and below sit the browsers that are let
- * in. The history of attempts lives in the bottom sheet of the screen. [focus] is the knock to put first when several
- * wait (the one a notification was about). [bottomPadding] keeps the last item clear of the sheet's peek.
+ * The Access tab, the state of one server: whoever is knocking is the hero (several are rows), and below sit the browsers
+ * that are let in. [focus] is the knock to put first when several wait (the one a notification was about).
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ServerContent(
     state: ServerState,
@@ -79,8 +78,24 @@ fun ServerContent(
     isRefreshing: Boolean = false,
     now: Instant = Instant.now(),
     nav: HomeNav = HomeNav.None,
-    bottomPadding: Dp = 0.dp,
     serverAddress: String? = null,
+) {
+    PhaseContent(state, actions, modifier, isRefreshing, serverAddress) { ReadyContent(state, actions, focus, now, nav) }
+}
+
+/**
+ * What a tab of the home screen shows until the server has been read: a spinner, or why it could not be. Once read,
+ * [ready] is the tab itself. Pulling down reads again.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PhaseContent(
+    state: ServerState,
+    actions: ServerActions,
+    modifier: Modifier = Modifier,
+    isRefreshing: Boolean = false,
+    serverAddress: String? = null,
+    ready: @Composable () -> Unit,
 ) {
     PullToRefreshBox(isRefreshing = isRefreshing, onRefresh = actions::onRefresh, modifier = modifier.fillMaxSize()) {
         when (val phase = state.phase) {
@@ -101,19 +116,19 @@ fun ServerContent(
                     }
                 }
             }
-            ServerState.Phase.Ready -> ReadyContent(state, actions, focus, now, nav, bottomPadding)
+            ServerState.Phase.Ready -> ready()
         }
     }
 }
 
 @Composable
-private fun ReadyContent(state: ServerState, actions: ServerActions, focus: String?, now: Instant, nav: HomeNav, bottomPadding: Dp) {
+private fun ReadyContent(state: ServerState, actions: ServerActions, focus: String?, now: Instant, nav: HomeNav) {
     val waiting = state.waiting
     val hero = if (waiting.size == 1) waiting.first() else waiting.firstOrNull { it.id == focus }
     val rest = waiting.filter { it.id != hero?.id }
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 8.dp, bottom = bottomPadding + 16.dp),
+        contentPadding = PaddingValues(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         if (state.isOffline || state.refreshFailure != null || !state.approve) {
@@ -125,17 +140,18 @@ private fun ReadyContent(state: ServerState, actions: ServerActions, focus: Stri
                 }
             }
         }
-        if (hero != null) item(key = "hero-${hero.id}") { KnockHero(hero, state, actions, Modifier.padding(horizontal = 16.dp), onOpen = { nav.onKnock(hero.id) }) }
+        // Knocks, the empty state and the sections fade and move into place as they come and go.
+        if (hero != null) item(key = "hero-${hero.id}") { KnockHero(hero, state, actions, Modifier.animateItem().padding(horizontal = 16.dp), onOpen = { nav.onKnock(hero.id) }) }
         if (rest.isNotEmpty()) {
             items(rest, key = { "row-${it.id}" }) { request ->
-                KnockRow(request, state, actions, onOpen = { nav.onKnock(request.id) })
+                KnockRow(request, state, actions, Modifier.animateItem(), onOpen = { nav.onKnock(request.id) })
             }
         }
         if (waiting.isEmpty()) {
-            item(key = "nobody") { NobodyKnocking(state, now) }
+            item(key = "nobody") { NobodyKnocking(state, now, Modifier.animateItem()) }
         }
-        if (state.blocked.isNotEmpty()) item(key = "blocked") { BlockedSection(state, actions, java.time.ZoneId.systemDefault()) }
-        if (waiting.isNotEmpty() || state.sessions.isNotEmpty()) item(key = "sessions") { SessionsSection(state, actions, nav, now) }
+        if (state.blocked.isNotEmpty()) item(key = "blocked") { androidx.compose.foundation.layout.Box(Modifier.animateItem()) { BlockedSection(state, actions, java.time.ZoneId.systemDefault()) } }
+        if (waiting.isNotEmpty() || state.sessions.isNotEmpty()) item(key = "sessions") { androidx.compose.foundation.layout.Box(Modifier.animateItem()) { SessionsSection(state, actions, nav, now) } }
     }
 }
 
@@ -148,24 +164,24 @@ fun NobodyKnocking(state: ServerState, now: Instant, modifier: Modifier = Modifi
     val screenHeight = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp().value }
     val size = (screenHeight * (if (state.sessions.isEmpty()) 0.32f else 0.26f)).coerceIn(160f, 340f).dp
     val last = remember(state.entries) { EmptyFacts.lastKnock(state.entries) }
-    Column(modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp, start = 16.dp, end = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    // More room above the door than below it.
+    Column(modifier.fillMaxWidth().padding(top = 32.dp, bottom = 4.dp, start = 16.dp, end = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         DoorIllustration(size = size)
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.nobody_knocking), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         Spacer(Modifier.height(8.dp))
+        // Both texts stay in the layout when empty-handed so the spacing does not jump, but are neither seen nor read.
         Text(
             stringResource(R.string.nobody_knocking_hint),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.alpha(0f).clearAndSetSemantics {},
         )
-        val facts = listOfNotNull(
-            last?.let { lastKnockText(it, now, zone) },
-            state.sessions.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.browsers_in, it, it) },
-        )
-        if (facts.isNotEmpty()) {
+        val lastText = last?.let { lastKnockText(it, now, zone) }
+        if (lastText != null) {
             Spacer(Modifier.height(12.dp))
-            facts.forEach { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
+            Text(lastText, style = MaterialTheme.typography.labelLarge, modifier = Modifier.alpha(0f).clearAndSetSemantics {})
         }
     }
 }
@@ -266,10 +282,16 @@ private fun sessionSummary(session: GateSession, now: Instant): String {
 private fun SessionItem(session: GateSession, state: ServerState, actions: ServerActions, nav: HomeNav, now: Instant) {
     var menu by remember { mutableStateOf(false) }
     val where = GateFormat.place(session.lastIp ?: session.ip, session.country)
-    val meta = listOfNotNull(sessionSummary(session, now), listOfNotNull(where, session.client?.summary?.takeIf { it.isNotEmpty() }).joinToString(" · ").ifEmpty { null }).joinToString("\n")
-    val label = stringResource(R.string.session_description, session.host)
+    // A name given on this phone leads; the host, the address and the client stay on the lines below it.
+    val name = state.sessionNames[session.id]
+    val meta = listOfNotNull(
+        if (name != null) session.host else null,
+        sessionSummary(session, now),
+        listOfNotNull(where, session.client?.summary?.takeIf { it.isNotEmpty() }).joinToString(" · ").ifEmpty { null },
+    ).joinToString("\n")
+    val label = stringResource(R.string.session_description, name ?: session.host)
     ItemRow(
-        headline = session.host,
+        headline = name ?: session.host,
         supporting = meta,
         leading = if (session.grants.any { it.isEverything }) Icons.Default.Warning else Icons.Default.Check,
         leadingTint = if (session.grants.any { it.isEverything }) LocalTones.current.warn else LocalTones.current.good,

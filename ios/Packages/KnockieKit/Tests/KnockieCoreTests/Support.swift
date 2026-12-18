@@ -20,6 +20,8 @@ struct World {
     let server: FakeServer
     let keys: MemoryKeyStore
     let store: MemoryServerStore
+    let approvalDefaults = MemoryApprovalDefaultsStore()
+    let sessionNames = MemorySessionNameStore()
     let app: AppModel
     let presence = ScriptedPresence()
 
@@ -36,7 +38,7 @@ struct World {
         server = FakeServer()
         keys = MemoryKeyStore()
         store = MemoryServerStore()
-        app = AppModel(store: store, keys: keys, transport: server, deviceName: "Test Phone", sleep: shortSleep)
+        app = AppModel(store: store, keys: keys, transport: server, approvalDefaults: approvalDefaults, sessionNames: sessionNames, deviceName: "Test Phone", sleep: shortSleep)
         app.presence = presence
     }
 

@@ -43,8 +43,8 @@ class HttpGateApi(
 
     override suspend fun state(): GateState = call("GET", "/v1/state", null, GateState.serializer())
 
-    override suspend fun decide(body: DecisionBody): GateRequest =
-        call("POST", "/v1/decisions", WireJson.encodeToString(DecisionBody.serializer(), body), DecisionAnswer.serializer()).request
+    override suspend fun decide(body: DecisionBody): DecisionAnswer =
+        call("POST", "/v1/decisions", WireJson.encodeToString(DecisionBody.serializer(), body), DecisionAnswer.serializer())
 
     override suspend fun undo(body: UndoBody): GateRequest =
         call("POST", "/v1/undo", WireJson.encodeToString(UndoBody.serializer(), body), DecisionAnswer.serializer()).request

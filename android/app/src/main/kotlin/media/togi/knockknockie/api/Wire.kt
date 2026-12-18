@@ -255,7 +255,11 @@ data class DecisionBody(val requestId: String, val decision: String, val ttlSeco
 data class UndoBody(val requestId: String, val signature: String)
 
 @Serializable
-data class DecisionAnswer(val request: GateRequest)
+data class DecisionAnswer(
+    val request: GateRequest,
+    /** For an approval, the seconds the server really gave (it holds the asked time to its shortest and longest session); null from a server that does not say, and for a refusal. */
+    val ttlSeconds: Int? = null,
+)
 
 /** `POST /v1/endings`: one session, or all of them. */
 @Serializable

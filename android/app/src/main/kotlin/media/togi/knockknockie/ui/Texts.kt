@@ -17,6 +17,7 @@ import media.togi.knockknockie.model.AttemptsFilter
 import media.togi.knockknockie.model.FieldKind
 import media.togi.knockknockie.model.GateFailure
 import media.togi.knockknockie.model.GateFormat
+import media.togi.knockknockie.model.HomeTab
 import media.togi.knockknockie.model.LetInDuration
 import media.togi.knockknockie.model.Outcome
 import media.togi.knockknockie.model.PairFailure
@@ -113,6 +114,14 @@ val Outcome.labelRes: Int
         Outcome.Withdrawn -> R.string.outcome_withdrawn
         Outcome.Refused -> R.string.outcome_refused
         Outcome.Blocked -> R.string.outcome_blocked
+    }
+
+@get:StringRes
+val HomeTab.labelRes: Int
+    get() = when (this) {
+        HomeTab.Access -> R.string.tab_access
+        HomeTab.History -> R.string.tab_history
+        HomeTab.Settings -> R.string.tab_settings
     }
 
 @get:StringRes

@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -390,6 +391,42 @@ class AppModelTest {
     }
 
     @Test
+    fun eachServerStartsWithItsOwnLetInDefaultsAndUnpairingForgetsThem() {
+        val one = server(id = "one")
+        val two = server(id = "two")
+        val env = FakeEnv(store = FakeStore(listOf(one, two)))
+        env.keys.create(one.keyAlias)
+        env.keys.create(two.keyAlias)
+        val everything = LetInDefaults(LetInDuration.Days7, media.togi.knockknockie.api.ApprovalScope.All)
+        env.store.setLetInDefaults("one", everything)
+        val model = AppModel(env)
+        assertEquals(everything, model.model(one)!!.state.value.letInDefaults)
+        assertEquals(LetInDefaults.Initial, model.model(two)!!.state.value.letInDefaults)
+        model.forget("one")
+        assertFalse("one" in env.store.savedLetIn)
+        assertEquals(LetInDefaults.Initial, env.store.letInDefaults("one"))
+    }
+
+    @Test
+    fun aChoiceRememberedOnTheScreenIsStoredForThatServerOnly() {
+        val one = server(id = "one")
+        val two = server(id = "two")
+        val env = FakeEnv(store = FakeStore(listOf(one, two)))
+        env.keys.create(one.keyAlias)
+        env.keys.create(two.keyAlias)
+        val model = AppModel(env)
+        model.setPresence(Presence { PresenceResult.Confirmed })
+        val api = env.apis.getOrPut("one") { FakeApi() }
+        api.state = api.state.copy(pending = listOf(request()))
+
+        model.model(one)!!.onApprove(request(), LetInDuration.Hours8, media.togi.knockknockie.api.ApprovalScope.App, remember = true)
+
+        assertEquals(1, api.decisions.size)
+        assertEquals(mapOf("one" to LetInDefaults(LetInDuration.Hours8, media.togi.knockknockie.api.ApprovalScope.App)), env.store.savedLetIn)
+        assertEquals(LetInDefaults.Initial, env.store.letInDefaults("two"))
+    }
+
+    @Test
     fun theTokenOfPushIsSentToEveryServerOnceAndAgainOnlyWhenItChanges() {
         val one = server(id = "one")
         val env = FakeEnv(store = FakeStore(listOf(one)))
@@ -465,14 +502,13 @@ class AppModelTest {
     }
 
     @Test
-    fun backLeavesTheDeviceScreenAndNeverTheLastScreen() {
+    fun backLeavesDetailScreensAndNeverTheLastScreen() {
         val one = server(id = "one")
         val env = FakeEnv(store = FakeStore(listOf(one)))
         env.keys.create(one.keyAlias)
         val model = AppModel(env)
         assertFalse(model.back())
-        model.showDevice()
-        assertEquals(Screen.Device("one"), model.state.value.screen)
+        model.showEntry("e1")
         assertTrue(model.back())
         assertEquals(Screen.Home, model.state.value.screen)
         model.showPairing()
@@ -480,5 +516,90 @@ class AppModelTest {
 
         val empty = AppModel(FakeEnv())
         assertFalse(empty.back())
+    }
+
+    private fun twoServers(): Pair<FakeEnv, AppModel> {
+        val one = server(id = "one")
+        val two = server(id = "two")
+        val env = FakeEnv(store = FakeStore(listOf(one, two)))
+        env.keys.create(one.keyAlias)
+        env.keys.create(two.keyAlias)
+        return env to AppModel(env)
+    }
+
+    @Test
+    fun homeStartsOnAccessAndTheHistoryTabStaysWhileADetailScreenIsOpenedAndLeft() {
+        val (_, model) = twoServers()
+        assertEquals(HomeTab.Access, model.state.value.tab)
+        model.showTab(HomeTab.History)
+        model.showEntry("e1")
+        assertEquals(Screen.EntryDetail("e1"), model.state.value.screen)
+        assertTrue(model.back())
+        assertEquals(Screen.Home, model.state.value.screen)
+        assertEquals(HomeTab.History, model.state.value.tab)
+    }
+
+    @Test
+    fun aTappedNotificationAlwaysLeadsToAccess() {
+        val (_, model) = twoServers()
+        model.showTab(HomeTab.Settings)
+        model.showEntry("e1")
+        model.openKnock("one", "r9", "own-focus-token")
+        assertEquals(Screen.Home, model.state.value.screen)
+        assertEquals(HomeTab.Access, model.state.value.tab)
+        assertEquals("r9", model.state.value.focus)
+        // Also when it is about another server.
+        model.showTab(HomeTab.History)
+        model.openKnock("two", "r10", "own-focus-token")
+        assertEquals("two", model.state.value.selectedId)
+        assertEquals(HomeTab.Access, model.state.value.tab)
+    }
+
+    @Test
+    fun anIntentThatIsNotTheAppsOwnLeavesTheTabAlone() {
+        val (_, model) = twoServers()
+        model.showTab(HomeTab.History)
+        model.openKnock("two", "r9", "guess")
+        assertEquals(HomeTab.History, model.state.value.tab)
+    }
+
+    @Test
+    fun switchingServerShowsItsAccessTab() {
+        val (_, model) = twoServers()
+        model.showTab(HomeTab.History)
+        model.select("two")
+        assertEquals(HomeTab.Access, model.state.value.tab)
+    }
+
+    @Test
+    fun sessionNamesBelongToOnePairingAndComeBackAfterARelaunch() {
+        val (env, model) = twoServers()
+        env.store.setSessionNames("one", mapOf("s1" to "Laptop Ani"))
+        assertEquals(mapOf("s1" to "Laptop Ani"), model.model(server(id = "one"))!!.state.value.sessionNames)
+        assertTrue(model.model(server(id = "two"))!!.state.value.sessionNames.isEmpty())
+        // A new run of the app reads the same names.
+        assertEquals(mapOf("s1" to "Laptop Ani"), AppModel(env).model(server(id = "one"))!!.state.value.sessionNames)
+    }
+
+    @Test
+    fun aNameIsStoredUnderItsPairingAndForgottenWhenThatServerIsUnpairedOrRemoved() = runTest {
+        val (env, model) = twoServers()
+        env.apis["one"] = FakeApi().also { it.state = it.state.copy(sessions = listOf(session("s1"))) }
+        env.apis["two"] = FakeApi().also { it.state = it.state.copy(sessions = listOf(session("s1"))) }
+        val one = model.model(server(id = "one"))!!
+        val two = model.model(server(id = "two"))!!
+        one.refresh()
+        two.refresh()
+        one.onNameSession("s1", "Laptop Ani")
+        two.onNameSession("s1", "Office")
+        assertEquals(mapOf("one" to mapOf("s1" to "Laptop Ani"), "two" to mapOf("s1" to "Office")), env.store.savedSessionNames)
+
+        model.unpair("one")
+        assertEquals(mapOf("two" to mapOf("s1" to "Office")), env.store.savedSessionNames)
+        // A read that finishes after the pairing is gone does not bring its names back.
+        one.onNameSession("s1", "Late")
+        assertEquals(setOf("two"), env.store.savedSessionNames.keys)
+        model.forget("two")
+        assertTrue(env.store.savedSessionNames.isEmpty())
     }
 }

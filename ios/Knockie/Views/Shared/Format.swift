@@ -39,6 +39,21 @@ enum Format {
         }
     }
 
+    /// What an approval covers, in words: "Everything" or "Only Grafana". Without an application (settings that are not about one request) the scope is
+    /// "Only the application that asks".
+    static func title(of scope: ApprovalScope, app: AppRef?) -> String {
+        switch scope {
+        case .all: String(localized: "Everything")
+        case .app: app.map { String(localized: "Only \($0.name)") } ?? String(localized: "Only the application that asks")
+        }
+    }
+
+    /// "1 hour · Grafana": how long and how far a plain "Let In" lets `app` in. `separator` is ", " where it is spoken.
+    static func summary(of defaults: ApprovalDefaults, app: AppRef?, separator: String = " · ") -> String {
+        let scope = defaults.scope == .app ? (app?.name ?? title(of: defaults.scope, app: nil)) : title(of: defaults.scope, app: app)
+        return [title(of: defaults.duration), scope].joined(separator: separator)
+    }
+
     /// What a grant covers, in words: the application's name (its id when the server gave no name) or "Everything".
     static func title(of grant: Grant) -> String {
         grant.coversEverything ? String(localized: "Everything") : (grant.appName ?? grant.app)

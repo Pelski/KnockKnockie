@@ -55,8 +55,6 @@ struct KnockDetailView: View {
             .brandBackground()
             .navigationBarTitleDisplayMode(.inline)
             .expiring(request, isOver: $isOver)
-            .contentMargins(.bottom, Presentations.contentClearance, for: .scrollContent)
-            .contentMargins(.bottom, Presentations.contentClearance, for: .scrollIndicators)
         } else {
             ContentUnavailableView("This request is gone", systemImage: "door.left.hand.closed", description: Text("It was answered, or it ran out."))
         }

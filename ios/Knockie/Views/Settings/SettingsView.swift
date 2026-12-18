@@ -1,12 +1,11 @@
 import KnockieCore
 import SwiftUI
 
-/// This phone's registration on one server: the key's fingerprint, the server, whether this phone may decide, and unpairing.
-struct DeviceSheet: View {
+/// The Settings tab: this phone's registration on the selected server, the app icon, pairing another server and unpairing.
+struct SettingsView: View {
     let app: AppModel
     let model: ServerModel
     var onPairAnother: () -> Void
-    @Environment(\.dismiss) private var dismiss
     @State private var isConfirmingUnpair = false
     @State private var isConfirmingLocalRemoval = false
     @State private var unpairFailure: KnockFailure?
@@ -50,7 +49,6 @@ struct DeviceSheet: View {
                 }
                 Section {
                     Button {
-                        dismiss()
                         onPairAnother()
                     } label: {
                         Label("Pair Another Server", systemImage: "plus")
@@ -61,7 +59,6 @@ struct DeviceSheet: View {
                                 Task {
                                     do {
                                         try await app.unpair(model, remotely: true)
-                                        dismiss()
                                     } catch {
                                         unpairFailure = KnockFailure(error)
                                     }
@@ -77,7 +74,7 @@ struct DeviceSheet: View {
                         Button("Remove from This Phone Only", role: .destructive) { isConfirmingLocalRemoval = true }
                             .confirmationDialog("Remove \(model.server.name) from this phone?", isPresented: $isConfirmingLocalRemoval, titleVisibility: .visible) {
                                 Button("Remove from This Phone Only", role: .destructive) {
-                                    Task { try? await app.unpair(model, remotely: false); dismiss() }
+                                    Task { try? await app.unpair(model, remotely: false) }
                                 }
                             } message: {
                                 Text("The server is not told. It keeps this phone in its list until you remove it there.")
@@ -88,11 +85,7 @@ struct DeviceSheet: View {
                 }
             }
             .navigationDestination(for: DeviceRoute.self) { _ in AppIconPickerView(model: icons) }
-            .navigationTitle("This phone")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            .navigationTitle("Settings")
         }
     }
 }

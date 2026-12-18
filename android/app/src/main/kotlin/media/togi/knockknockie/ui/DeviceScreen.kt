@@ -65,6 +65,8 @@ fun DeviceContent(
     onOpenLanguageSettings: (() -> Unit)? = null,
     icon: AppIcon = AppIcon.Automatic,
     onChooseIcon: ((AppIcon) -> Unit)? = null,
+    /** Starts pairing with another server. */
+    onPairAnother: () -> Unit = {},
 ) {
     var confirming by remember { mutableStateOf(false) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
@@ -117,6 +119,7 @@ fun DeviceContent(
         }
         if (onChooseIcon != null) AppIconPicker(icon, onChooseIcon)
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(onClick = onPairAnother, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_pair_another)) }
             unpairFailure?.let {
                 Text(stringResource(it.messageRes), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
                 FilledTonalButton(onClick = onForget, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.action_forget_here)) }

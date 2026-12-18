@@ -152,6 +152,8 @@ struct EmptyStateView<Facts: View>: View {
     let message: LocalizedStringKey
     var illustrationSize: CGFloat
     var isAnimated = true
+    /// Keeps the message's space without showing or announcing it.
+    var showsMessage = true
     @ViewBuilder var facts: Facts
 
     var body: some View {
@@ -159,6 +161,8 @@ struct EmptyStateView<Facts: View>: View {
             KnockIllustration(size: illustrationSize, isAnimated: isAnimated)
             Text(title).font(.title2.bold()).multilineTextAlignment(.center).padding(.top, 8)
             Text(message).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .opacity(showsMessage ? 1 : 0)
+                .accessibilityHidden(!showsMessage)
             facts
         }
         .frame(maxWidth: .infinity)

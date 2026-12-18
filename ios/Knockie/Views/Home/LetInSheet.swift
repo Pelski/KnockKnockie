@@ -1,15 +1,25 @@
 import KnockieCore
 import SwiftUI
 
-/// What "Let in" asks: how far the approval goes (only this application, or everything behind the gate) and for how long. Opened from the hero or a row; the
-/// application, host and code stay in front of the person while they choose, because that is what the decision is signed over. Nothing is remembered: every
-/// approval starts at "only this application" for one hour.
+/// The options of "Let In": how far this approval goes (only this application, or everything behind the gate) and for how long. A plain "Let In" does not come here,
+/// it answers at once with the server's saved defaults; this sheet is for the approval that should be different, and starts from those defaults so the person sees
+/// what they are changing. The application, host and code stay in front of the person while they choose, because that is what the decision is signed over.
+/// The choice is one-off unless "Remember for this server" is switched on (it never starts on), and even then it is saved only once the approval went through:
+/// cancelling, a failed confirmation or a refused decision save nothing.
 struct LetInSheet: View {
     let request: KnockRequest
     let model: ServerModel
-    @State private var scope = ApprovalScope.app
-    @State private var duration = LetInDuration.hour
+    @State private var scope: ApprovalScope
+    @State private var duration: LetInDuration
+    @State private var remember = false
     @Environment(\.dismiss) private var dismiss
+
+    init(request: KnockRequest, model: ServerModel) {
+        self.request = request
+        self.model = model
+        _scope = State(initialValue: model.approvalDefaults.scope)
+        _duration = State(initialValue: model.approvalDefaults.duration)
+    }
 
     var body: some View {
         NavigationStack {
@@ -49,19 +59,24 @@ struct LetInSheet: View {
                     }
                     .pickerStyle(.menu)
                 }
+                Section {
+                    Toggle("Remember for this server", isOn: $remember)
+                } footer: {
+                    Text(rememberFooter)
+                }
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    let (request, duration, scope) = (request, duration, scope)
+                    let (request, duration, scope, remember) = (request, duration, scope, remember)
                     dismiss()
-                    Task { await model.approve(request, for: duration, scope: scope) }
+                    Task { await model.approve(request, for: duration, scope: scope, remember: remember) }
                 } label: {
                     Text("Let In").frame(maxWidth: .infinity)
                 }
                 .primaryButtonStyle()
                 .padding()
             }
-            .navigationTitle("Let in")
+            .navigationTitle("Let In Options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -71,6 +86,13 @@ struct LetInSheet: View {
 }
 
 private extension LetInSheet {
+    /// What the switch does, said before it is used: what stays when it is off, what becomes of "Let In" when it is on (with the warning when that is everything).
+    var rememberFooter: String {
+        if !remember { return String(localized: "Only this time. Let In keeps using \(Format.summary(of: model.approvalDefaults, app: nil)).") }
+        if scope == .all { return String(localized: "From now on, Let In lets browsers into every application behind this gate. Duration: \(Format.title(of: duration)).") }
+        return String(localized: "From now on, Let In uses \(Format.summary(of: ApprovalDefaults(duration: duration, scope: scope), app: nil)) for this server.")
+    }
+
     /// Under "Only <app>": the host, and the id when it says more (the label is the server's; the id is what is signed).
     var scopeDetail: String? {
         let parts = [request.app.name == request.host ? nil : request.host, request.app.showsID(host: request.host) ? String(localized: "ID \(request.app.id)") : nil].compactMap { $0 }

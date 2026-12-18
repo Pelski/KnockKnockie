@@ -40,15 +40,17 @@ struct TimeLeftBar: View {
     }
 }
 
-/// "Let In" and "Refuse" for one knock, as system buttons: the likely answer prominent, the other beside it in the standard style, the destructive one by its role.
+/// The settings row changes the decision. Only the two buttons below it answer the request.
 struct KnockActions: View {
     let request: KnockRequest
     let model: ServerModel
     let presentations: Presentations
     let isOver: Bool
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     private var isSettled: Bool { !model.pending.contains { $0.id == request.id } }
     private var isDeciding: Bool { model.deciding.contains(request.id) }
+    private var summary: String { Format.summary(of: model.approvalDefaults, app: request.app, separator: ", ") }
 
     var body: some View {
         if isSettled {
@@ -60,19 +62,57 @@ struct KnockActions: View {
                 .foregroundStyle(.secondary)
         } else if model.canApprove {
             VStack(spacing: 12) {
-                Button { presentations.letIn = request } label: {
-                    Text("Let In").frame(maxWidth: .infinity)
+                Button { presentations.letInOptions = request } label: {
+                    HStack(spacing: 10) {
+                        if model.approvalDefaults.scope == .app {
+                            Image(systemName: "clock").foregroundStyle(.secondary)
+                        }
+                        ApprovalSummaryLine(defaults: model.approvalDefaults, app: request.app, style: .options)
+                        Image(systemName: "slider.horizontal.3").foregroundStyle(.tint)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Let In Options"))
+                .accessibilityValue(Text(summary))
                 .accessibilityHint(Text("Choose what to let in and for how long"))
-                Button(role: .destructive) { Task { await model.deny(request) } } label: {
-                    Text("Refuse").frame(maxWidth: .infinity)
+
+                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                layout {
+                    Button(role: .destructive) { Task { await model.deny(request) } } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "xmark").imageScale(.small).accessibilityHidden(true)
+                            Text("Refuse")
+                        }
+                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.red.mix(with: .black, by: 0.18))
+                    Button { Task { await model.approveWithDefaults(request) } } label: {
+                        if isDeciding {
+                            ProgressView().frame(maxWidth: .infinity)
+                        } else {
+                            HStack(spacing: 7) {
+                                Image(systemName: "checkmark").imageScale(.small).accessibilityHidden(true)
+                                Text("Let In")
+                            }
+                            .frame(maxWidth: .infinity)
+                            .foregroundStyle(.white)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Color.accentColor.mix(with: .black, by: 0.16))
+                    .accessibilityLabel(Text("Let In"))
+                    .accessibilityValue(Text(summary))
+                    .accessibilityHint(Text("Confirms it is you first"))
                 }
-                .buttonStyle(.bordered)
+                .font(.body.weight(.semibold))
+                .controlSize(.large)
             }
-            .controlSize(.large)
             .disabled(isDeciding)
-            .overlay { if isDeciding { ProgressView() } }
         }
     }
 }
@@ -110,23 +150,47 @@ struct HeroCard: View {
                 .accessibilityLabel(Text("Code \(spoken(request.code))"))
             CodeDotsView(code: request.code, requestID: request.id, dot: dotSize)
                 .opacity(isOver ? 0.4 : 1)
-            VStack(spacing: 6) {
-                Text(KnockSummary.who(request))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                KnockHints(request: request)
-            }
             TimeLeftBar(request: request, isOver: isOver)
                 .frame(maxWidth: 220)
-            if let failure = model.failures[request.id] {
-                Text(Format.message(failure))
-                    .font(.footnote)
-                    .bold()
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    presentations.path.append(.knock(request.id))
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "macwindow")
+                            .font(.title3)
+                            .foregroundStyle(.tint)
+                            .frame(width: 42, height: 42)
+                            .background(.tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 12))
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(Format.client(request.client) ?? String(localized: "Unknown browser"))
+                                .font(.subheadline.weight(.semibold))
+                            if let address = Format.address(ip: request.ip, country: request.country) {
+                                Text(address).font(.footnote).foregroundStyle(.secondary)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(.tertiary)
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("Details"))
+                .accessibilityValue(Text(KnockSummary.who(request)))
+                KnockHints(request: request)
+                if let failure = model.failures[request.id] {
+                    Text(Format.message(failure))
+                        .font(.footnote)
+                        .bold()
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                }
+                KnockActions(request: request, model: model, presentations: presentations, isOver: isOver)
             }
-            KnockActions(request: request, model: model, presentations: presentations, isOver: isOver)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)

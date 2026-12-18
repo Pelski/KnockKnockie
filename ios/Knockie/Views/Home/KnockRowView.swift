@@ -32,27 +32,39 @@ struct KnockRowView: View {
                 if let failure = model.failures[request.id] {
                     Text(Format.message(failure)).font(.footnote).bold().foregroundStyle(.red)
                 }
+                if canAnswer { ApprovalSummaryLine(defaults: model.approvalDefaults, app: request.app, style: .row) }
                 TimeLeftBar(request: request, isOver: isOver)
             }
             .padding(.vertical, 4)
         }
         .swipeActions(edge: .leading, allowsFullSwipe: false) {
-            if canAnswer { Button("Let In", systemImage: "checkmark") { presentations.letIn = request }.tint(.green) }
+            if canAnswer {
+                Button("Let In", systemImage: "checkmark") { letIn() }.tint(.green)
+                Button("Let In Options", systemImage: "slider.horizontal.3") { presentations.letInOptions = request }.tint(.indigo)
+            }
         }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             if canAnswer { Button("Refuse", systemImage: "xmark", role: .destructive) { Task { await model.deny(request) } } }
         }
         .contextMenu {
             if canAnswer {
-                Button("Let In…", systemImage: "checkmark") { presentations.letIn = request }
+                Button("Let In", systemImage: "checkmark") { letIn() }
+                Button("Let In Options", systemImage: "slider.horizontal.3") { presentations.letInOptions = request }
                 Button("Refuse", systemImage: "xmark", role: .destructive) { Task { await model.deny(request) } }
             }
             if let ip = request.ip { Button("Copy Address", systemImage: "doc.on.doc") { UIPasteboard.general.string = ip } }
         }
         .expiring(request, isOver: $isOver)
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: Text("Let In")) { if canAnswer { presentations.letIn = request } }
+        .accessibilityAction(named: Text("Let In")) { letIn() }
+        .accessibilityAction(named: Text("Let In Options")) { if canAnswer { presentations.letInOptions = request } }
         .accessibilityAction(named: Text("Refuse")) { if canAnswer { Task { await model.deny(request) } } }
+    }
+
+    /// Straight to the confirmation, with what this server is set to.
+    private func letIn() {
+        guard canAnswer else { return }
+        Task { await model.approveWithDefaults(request) }
     }
 
     private var canAnswer: Bool { model.canApprove && !isOver && model.pending.contains { $0.id == request.id } && !model.deciding.contains(request.id) }

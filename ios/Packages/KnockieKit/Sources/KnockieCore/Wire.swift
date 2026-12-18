@@ -620,7 +620,17 @@ public struct PushRegistration: Codable, Sendable, Hashable {
     }
 }
 
-struct DecisionAnswer: Codable { var request: KnockRequest }
+/// What `POST /v1/decisions` and `POST /v1/undo` answer: the request after the decision.
+public struct DecisionAnswer: Codable, Sendable, Hashable {
+    public var request: KnockRequest
+    /// For an approval, the seconds the server really gave (it holds the asked time to its shortest and longest session); nil from a server that does not say, and for a refusal
+    public var ttlSeconds: Int?
+
+    public init(request: KnockRequest, ttlSeconds: Int? = nil) {
+        self.request = request
+        self.ttlSeconds = ttlSeconds
+    }
+}
 struct EndingAnswer: Codable { var sessions: [KnockSession] }
 struct ErrorAnswer: Decodable { var error: String? }
 struct EmptyAnswer: Codable {}

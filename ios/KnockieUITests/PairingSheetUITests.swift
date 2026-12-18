@@ -58,7 +58,7 @@ final class PairingSheetUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Cancel"].exists && app.buttons["Cancel"].isEnabled)
         shoot("3-paired")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.staticTexts["Attempts"].waitForExistence(timeout: 10), "the home screen takes over after Done")
+        XCTAssertTrue(app.tabBars.buttons["Access"].waitForExistence(timeout: 10), "the home screen takes over after Done")
     }
 
     func testWhileWaitingTheDrawerShowsProgressAndCannotBeCancelled() {
@@ -81,8 +81,10 @@ final class PairingSheetUITests: XCTestCase {
     func testSwipingTheQuestionAwayCancelsIt() {
         launch("pairConfirm")
         assertIsADrawer("Pair with knock.example.com?")
-        // Swiping it down is cancelling.
-        app.staticTexts["Pair with knock.example.com?"].swipeDown(velocity: .fast)
+        // Swiping it down is cancelling: drag from the title well past the bottom of the screen.
+        let title = app.staticTexts["Pair with knock.example.com?"]
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.2)), withVelocity: .fast, thenHoldForDuration: 0)
         XCTAssertTrue(app.buttons["Scan Code"].waitForHittable(timeout: 5))
     }
 }

@@ -2,15 +2,18 @@ package media.togi.knockknockie.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -28,15 +31,18 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +51,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import media.togi.knockknockie.R
 import media.togi.knockknockie.api.GateEntry
 import media.togi.knockknockie.model.Attempts
@@ -67,70 +75,113 @@ private fun outcomeGlyph(outcome: Outcome): Pair<ImageVector, Color> {
     }
 }
 
-/** The title and the count of the sheet: all that shows while it rests at its peek. */
-@Composable
-fun AttemptsHeader(count: Int, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(stringResource(R.string.recent_attempts), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Text(count.toString(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+/**
+ * What the History tab remembers while a detail screen is open on top of it: the filter, the search and where the list is
+ * scrolled to. A change of filter or search shows the list from its top again.
+ */
+@Stable
+class HistoryView internal constructor(
+    private val filterState: MutableState<AttemptsFilter>,
+    private val queryState: MutableState<String>,
+    val list: LazyListState,
+    private val scope: CoroutineScope,
+) {
+    val filter: AttemptsFilter get() = filterState.value
+    val query: String get() = queryState.value
+
+    fun showFilter(filter: AttemptsFilter) {
+        filterState.value = filter
+        scope.launch { list.scrollToItem(0) }
+    }
+
+    fun search(query: String) {
+        queryState.value = query
+        scope.launch { list.scrollToItem(0) }
+    }
+
+    /** Drops the filter and the search. */
+    fun showAll() {
+        filterState.value = AttemptsFilter.All
+        queryState.value = ""
+        scope.launch { list.scrollToItem(0) }
     }
 }
 
+/** The [HistoryView] of the server [serverId]: kept across rotation, and started over when another server is shown. */
+@Composable
+fun rememberHistoryView(serverId: String?, initialFilter: AttemptsFilter = AttemptsFilter.LetIn, initialQuery: String = ""): HistoryView {
+    val filter = rememberSaveable(serverId) { mutableStateOf(initialFilter) }
+    val query = rememberSaveable(serverId) { mutableStateOf(initialQuery) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(serverId) { list.scrollToItem(0) }
+    return remember(filter, query, list, scope) { HistoryView(filter, query, list, scope) }
+}
+
 /**
- * The history, pulled up from the bottom. By default only the attempts that were let in; the chips switch to refused or
- * all, the field searches host, application, address, country and client. A row opens everything about the attempt.
+ * The History tab. By default only the attempts that were let in; the chips switch to refused or all, the field searches
+ * host, application, address, country and client, and the count says how many entries that leaves. They all scroll with
+ * the list, so a small screen or an open keyboard still leaves room for the results. A row opens everything about the attempt.
  */
 @Composable
-fun AttemptsSheet(
+fun HistoryContent(
     entries: List<GateEntry>,
+    view: HistoryView,
     onOpen: (String) -> Unit,
     modifier: Modifier = Modifier,
     now: Instant = Instant.now(),
     zone: ZoneId = ZoneId.systemDefault(),
-    initialFilter: AttemptsFilter = AttemptsFilter.LetIn,
-    initialQuery: String = "",
 ) {
-    var filter by rememberSaveable { mutableStateOf(initialFilter) }
-    var query by rememberSaveable { mutableStateOf(initialQuery) }
+    val filter = view.filter
+    val query = view.query
     val shown = remember(entries, filter, query) { Attempts.filter(entries, filter, query) }
     val days = remember(shown, zone) { GateFormat.groupByDay(shown, zone) }
     val today = now.atZone(zone).toLocalDate()
-    Column(modifier.fillMaxWidth().navigationBarsPadding()) {
-        AttemptsHeader(shown.size)
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AttemptsFilter.entries.forEach { option ->
-                FilterChip(
-                    selected = filter == option,
-                    onClick = { filter = option },
-                    label = { Text(stringResource(option.labelRes)) },
-                )
+    val focus = LocalFocusManager.current
+    LazyColumn(modifier.fillMaxSize(), state = view.list, contentPadding = PaddingValues(bottom = 16.dp)) {
+        item(key = "filters") {
+            FlowRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AttemptsFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { view.showFilter(option) },
+                        label = { Text(stringResource(option.labelRes)) },
+                    )
+                }
             }
         }
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text(stringResource(R.string.attempts_search)) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.action_clear)) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        item(key = "search") {
+            OutlinedTextField(
+                value = query,
+                onValueChange = view::search,
+                placeholder = { Text(stringResource(R.string.attempts_search)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { view.search("") }) { Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.action_clear)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+        }
         if (shown.isEmpty()) {
-            EmptyAttempts(noneAtAll = entries.isEmpty(), onShowAll = if (filter != AttemptsFilter.All || query.isNotEmpty()) ({ filter = AttemptsFilter.All; query = "" }) else null)
+            item(key = "empty") {
+                EmptyAttempts(
+                    noneAtAll = entries.isEmpty(),
+                    onShowAll = if (filter != AttemptsFilter.All || query.isNotEmpty()) view::showAll else null,
+                    modifier = Modifier.animateItem(),
+                )
+            }
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                days.forEach { day ->
-                    item(key = "day-${day.day}") {
-                        Text(
-                            dayTitle(day.day, today),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
-                        )
-                    }
-                    items(day.entries, key = { "entry-${it.id}" }) { entry -> AttemptRow(entry, showOutcome = filter != AttemptsFilter.LetIn, zone = zone, onOpen = { onOpen(entry.id) }) }
+            days.forEach { day ->
+                item(key = "day-${day.day}") {
+                    Text(
+                        dayTitle(day.day, today),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp).semantics { heading() },
+                    )
                 }
+                items(day.entries, key = { "entry-${it.id}" }) { entry -> AttemptRow(entry, showOutcome = filter != AttemptsFilter.LetIn, zone = zone, onOpen = { onOpen(entry.id) }, modifier = Modifier.animateItem()) }
             }
         }
     }

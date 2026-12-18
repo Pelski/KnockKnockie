@@ -47,6 +47,7 @@ public final class FakeServer: HTTPTransport, Sendable {
         var failPath: String?
         var unreachable = false
         var counter = 0
+        var sessionBounds: ClosedRange<Int>?
     }
 
     private let storage: Mutex<Storage>
@@ -85,6 +86,10 @@ public final class FakeServer: HTTPTransport, Sendable {
     /// - Parameter path: only a call to this path fails (the next call of any path when nil)
     public func failNext(status: Int, code: String = "failure", path: String? = nil) { storage.withLock { $0.failNext = status; $0.failCode = code; $0.failPath = path } }
     public func setUnreachable(_ value: Bool) { storage.withLock { $0.unreachable = value } }
+
+    /// Makes the server hold every approval to these seconds (its `min_session` and `max_session`) and say what it gave, as a current server does.
+    /// Without bounds it gives what was asked and says nothing, as a server that predates the answer does.
+    public func setSessionBounds(_ bounds: ClosedRange<Int>?) { storage.withLock { $0.sessionBounds = bounds } }
 
     public func addSession(_ session: KnockSession) {
         storage.withLock { $0.sessions.append(session) }
@@ -282,8 +287,11 @@ public final class FakeServer: HTTPTransport, Sendable {
                                                 client: request.client, at: request.createdAt, outcome: .denied, decidedBy: device.name, decidedAt: now(), requestID: request.id,
                                                 undoable: true, blockedUntil: until, challenge: request.challenge), at: 0)
             }
+            var granted: Int?
             if input.approve {
-                let expires = now().addingTimeInterval(TimeInterval(input.ttlSeconds))
+                let seconds = storage.sessionBounds.map { min(max(input.ttlSeconds, $0.lowerBound), $0.upperBound) } ?? input.ttlSeconds
+                if storage.sessionBounds != nil { granted = seconds }
+                let expires = now().addingTimeInterval(TimeInterval(seconds))
                 let grant = Grant(app: input.scope == .all ? Grant.everything : request.app.id, appName: input.scope == .all ? nil : request.app.name, expiresAt: expires,
                                   requestID: request.id, approvedBy: device.name)
                 // A browser that is let in again keeps its session: the new approval adds a grant (or renews the one it has).
@@ -297,7 +305,7 @@ public final class FakeServer: HTTPTransport, Sendable {
                                                          createdAt: now(), grants: [grant]))
                 }
             }
-            return respond(200, DecisionAnswer(request: request))
+            return respond(200, DecisionAnswer(request: request, ttlSeconds: granted))
         }
         if outcome.status == 200 { changed() }
         return outcome

@@ -16,7 +16,7 @@ enum DemoScenario: String {
     case empty
     /// One knock waiting and the device sheet open
     case device
-    /// One knock for a named application, with the "Let in" choice of scope and duration open
+    /// One knock for a named application (its "Let In" options are one tap away)
     case scope
     /// Two servers paired
     case servers
@@ -40,11 +40,11 @@ enum DemoScenario: String {
     case refusedList
     /// The server does not answer
     case offline
-    /// The attempts sheet pulled up (let in, the default filter)
+    /// History with the default Let In filter
     case attempts
-    /// The attempts sheet pulled up, showing all
+    /// History showing all entries
     case attemptsAll
-    /// The attempts sheet pulled up with nothing in it
+    /// Empty history
     case attemptsEmpty
     /// The details of the knock
     case knockDetail

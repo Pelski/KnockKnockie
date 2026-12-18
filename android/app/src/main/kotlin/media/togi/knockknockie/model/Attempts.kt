@@ -27,7 +27,7 @@ val GateEntry.outcomeOrDerived: Outcome
         EntryKind.Page, EntryKind.Other, EntryKind.Pass -> Outcome.Refused
     }
 
-/** Which attempts the history sheet lists. */
+/** Which attempts the History tab lists. */
 enum class AttemptsFilter {
     /** The default: only the ones that were let in. */
     LetIn,
@@ -55,7 +55,7 @@ object Attempts {
         entry.client?.browser, entry.client?.system, entry.client?.device, entry.decidedBy,
     ).map { it.lowercase(Locale.ROOT) }
 
-    /** How many entries each filter would show (for the count in the sheet's header and on the chips). */
+    /** How many entries each filter would show. */
     fun count(entries: List<GateEntry>, filter: AttemptsFilter): Int = entries.count { matches(it, filter) }
 }
 

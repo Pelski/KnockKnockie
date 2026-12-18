@@ -31,8 +31,10 @@ class ServerModelTest {
     private val asked = mutableListOf<String>()
     private val approvals = mutableListOf<Approval>()
     private val pendingSeen = mutableListOf<Set<String>>()
+    private val savedDefaults = mutableListOf<LetInDefaults>()
+    private val savedNames = mutableListOf<Map<String, String>>()
 
-    private fun TestScope.model(approve: Boolean = true) = ServerModel(
+    private fun TestScope.model(approve: Boolean = true, defaults: LetInDefaults = LetInDefaults.Initial, names: Map<String, String> = emptyMap()) = ServerModel(
         server = server(approve = approve),
         api = api,
         signer = GateSigner(key) { 1_765_740_000L },
@@ -40,6 +42,10 @@ class ServerModelTest {
         presence = { Presence { what -> asked += what.host; approvals += what; presenceAnswer } },
         onPending = { pendingSeen += it },
         clock = { testScheduler.currentTime },
+        defaults = defaults,
+        saveDefaults = { savedDefaults += it },
+        sessionNames = names,
+        saveSessionNames = { savedNames += it },
     ).also { api.clock = { testScheduler.currentTime } }
 
     @Test
@@ -185,6 +191,37 @@ class ServerModelTest {
     }
 
     @Test
+    fun anApprovalTheServerHeldToItsLimitsIsSaidAfterwards() = runTest {
+        api.sessionBounds = 1800..86_400
+        api.state = api.state.copy(pending = listOf(request(), request(id = "r2", code = "08"), request(id = "r3", code = "09")))
+        val model = model()
+        model.refresh()
+        model.approve(request(), LetInDuration.Days7, ApprovalScope.App)
+        assertEquals(ApprovalNotice("r1", 604_800, 86_400), model.state.value.approvalNotice)
+        // what is signed is what the person chose
+        assertEquals(604_800, api.decisions.single().ttlSeconds)
+        // a stale note is not cleared by another request's
+        model.onApprovalNoticeOver("other")
+        assertEquals("r1", model.state.value.approvalNotice?.requestId)
+        model.onApprovalNoticeOver("r1")
+        assertEquals(null, model.state.value.approvalNotice)
+        // shorter than the shortest, then within limits: the next decision replaces the note
+        model.approve(request(id = "r2", code = "08"), LetInDuration.Minutes15, ApprovalScope.App)
+        assertEquals(ApprovalNotice("r2", 900, 1_800), model.state.value.approvalNotice)
+        model.approve(request(id = "r3", code = "09"), LetInDuration.Hour1, ApprovalScope.App)
+        assertEquals(null, model.state.value.approvalNotice)
+    }
+
+    @Test
+    fun nothingIsSaidByAServerThatDoesNotSayWhatItGave() = runTest {
+        api.state = api.state.copy(pending = listOf(request()))
+        val model = model()
+        model.refresh()
+        model.approve(request(), LetInDuration.Days7, ApprovalScope.App)
+        assertEquals(null, model.state.value.approvalNotice)
+    }
+
+    @Test
     fun takingARefusalBackIsSignedOverTheRefusedChallengeNeedsNoPresenceAndLiftsTheBlock() = runTest {
         api.state = api.state.copy(pending = listOf(request()))
         val model = model()
@@ -242,6 +279,102 @@ class ServerModelTest {
         assertTrue(asked.isEmpty())
         assertTrue(api.decisions.isEmpty())
         assertEquals(GateFailure.NotApprover, model.state.value.failures["r1"])
+    }
+
+    @Test
+    fun theScreenStartsWithTheDefaultsStoredForTheServerAndAReadKeepsThem() = runTest {
+        val stored = LetInDefaults(LetInDuration.Days7, ApprovalScope.All)
+        api.state = api.state.copy(pending = listOf(request()))
+        val remembering = model(defaults = stored)
+        assertEquals(stored, remembering.state.value.letInDefaults)
+        remembering.refresh()
+        assertEquals(stored, remembering.state.value.letInDefaults)
+        assertEquals(LetInDefaults.Initial, model().state.value.letInDefaults)
+    }
+
+    @Test
+    fun anApprovalThatAsksToRememberSavesItsChoiceOnceTheDeviceConfirmed() = runTest {
+        val knock = request(app = AppRef("grafana", "Grafana"))
+        api.state = api.state.copy(pending = listOf(knock))
+        val model = model()
+        model.refresh()
+        model.approve(knock, LetInDuration.Days3, ApprovalScope.All, remember = true)
+        val chosen = LetInDefaults(LetInDuration.Days3, ApprovalScope.All)
+        assertEquals(listOf(chosen), savedDefaults)
+        assertEquals(chosen, model.state.value.letInDefaults)
+        // what was signed is what was chosen and what the prompt showed
+        assertEquals(259_200, api.decisions.single().ttlSeconds)
+        assertEquals("all", api.decisions.single().scope)
+        assertEquals(ApprovalScope.All, approvals.single().scope)
+    }
+
+    @Test
+    fun aOneOffApprovalLeavesTheDefaultsAsTheyWere() = runTest {
+        val stored = LetInDefaults(LetInDuration.Hour1, ApprovalScope.App)
+        api.state = api.state.copy(pending = listOf(request()))
+        val model = model(defaults = stored)
+        model.refresh()
+        model.approve(request(), LetInDuration.Days30, ApprovalScope.All)
+        assertEquals(1, api.decisions.size)
+        assertTrue(savedDefaults.isEmpty())
+        assertEquals(stored, model.state.value.letInDefaults)
+    }
+
+    @Test
+    fun aFailedApprovalCannotWidenTheNextApproval() = runTest {
+        val knock = request()
+        api.state = api.state.copy(pending = listOf(knock))
+        val model = model()
+        model.refresh()
+        api.decideFailure = apiError(410, "expired")
+        model.approve(knock, LetInDuration.Days30, ApprovalScope.All, remember = true)
+        assertEquals(LetInDefaults.Initial, model.state.value.letInDefaults)
+        assertTrue(savedDefaults.isEmpty())
+    }
+
+    @Test
+    fun nothingIsRememberedWhenTheDeviceDidNotConfirm() = runTest {
+        api.state = api.state.copy(pending = listOf(request()))
+        val model = model()
+        model.refresh()
+        presenceAnswer = PresenceResult.Cancelled
+        model.approve(request(), LetInDuration.Days30, ApprovalScope.All, remember = true)
+        presenceAnswer = PresenceResult.Unavailable
+        model.approve(request(), LetInDuration.Days30, ApprovalScope.All, remember = true)
+        assertTrue(api.decisions.isEmpty())
+        assertTrue(savedDefaults.isEmpty())
+        assertEquals(LetInDefaults.Initial, model.state.value.letInDefaults)
+    }
+
+    @Test
+    fun aPhoneThatMayNotApproveRemembersNothingEither() = runTest {
+        api.state = api.state.copy(pending = listOf(request()), device = DeviceInfo("Pixel", approve = false))
+        val model = model()
+        model.refresh()
+        model.approve(request(), LetInDuration.Days30, ApprovalScope.All, remember = true)
+        assertTrue(asked.isEmpty())
+        assertTrue(savedDefaults.isEmpty())
+    }
+
+    @Test
+    fun rememberingWhatIsAlreadyTheDefaultWritesNothing() = runTest {
+        api.state = api.state.copy(pending = listOf(request()))
+        val model = model()
+        model.refresh()
+        model.approve(request(), LetInDuration.Hour1, ApprovalScope.App, remember = true)
+        assertEquals(1, api.decisions.size)
+        assertTrue(savedDefaults.isEmpty())
+    }
+
+    @Test
+    fun refusingNeverTouchesTheDefaults() = runTest {
+        val stored = LetInDefaults(LetInDuration.Hours8, ApprovalScope.All)
+        api.state = api.state.copy(pending = listOf(request()))
+        val model = model(defaults = stored)
+        model.refresh()
+        model.deny(request())
+        assertTrue(savedDefaults.isEmpty())
+        assertEquals(stored, model.state.value.letInDefaults)
     }
 
     @Test
@@ -518,6 +651,77 @@ class ServerModelTest {
         val body = api.endings.single()
         assertEquals("grafana", body.appId)
         assertTrue(Verify.signature(body.signature, Messages.endGrant("s1", "sc-s1-new", "grafana"), key.publicKey))
+    }
+
+    @Test
+    fun aSessionNameIsTrimmedKeptAndStoredButNothingIsSentOrAsked() = runTest {
+        api.state = api.state.copy(sessions = listOf(session("s1"), session("s2")))
+        val model = model()
+        model.refresh()
+        val reads = api.stateCalls
+        model.onNameSession("s1", "  Laptop \n  Ani ")
+        assertEquals(mapOf("s1" to "Laptop Ani"), model.state.value.sessionNames)
+        assertEquals(listOf(mapOf("s1" to "Laptop Ani")), savedNames)
+        assertEquals(reads, api.stateCalls)
+        assertTrue(api.endings.isEmpty() && api.decisions.isEmpty())
+        // Editing replaces it; naming the same thing again stores nothing new.
+        model.onNameSession("s1", "Kitchen iPad")
+        model.onNameSession("s1", " Kitchen iPad ")
+        assertEquals(mapOf("s1" to "Kitchen iPad"), model.state.value.sessionNames)
+        assertEquals(2, savedNames.size)
+    }
+
+    @Test
+    fun anEmptyNameClearsItAndOnlyAnActiveSessionCanBeNamed() = runTest {
+        api.state = api.state.copy(sessions = listOf(session("s1")))
+        val model = model()
+        model.refresh()
+        model.onNameSession("s1", "Laptop Ani")
+        model.onNameSession("s1", "   ")
+        assertTrue(model.state.value.sessionNames.isEmpty())
+        assertEquals(emptyMap<String, String>(), savedNames.last())
+        savedNames.clear()
+        model.onNameSession("s1", "")
+        model.onNameSession("unknown", "Ghost")
+        assertTrue(model.state.value.sessionNames.isEmpty())
+        assertTrue(savedNames.isEmpty())
+    }
+
+    @Test
+    fun aNameTooLongIsCutWithoutSplittingACharacter() = runTest {
+        api.state = api.state.copy(sessions = listOf(session("s1")))
+        val model = model()
+        model.refresh()
+        model.onNameSession("s1", "😀".repeat(SessionNames.MAX_LENGTH + 5))
+        assertEquals("😀".repeat(SessionNames.MAX_LENGTH), model.state.value.sessionNames["s1"])
+    }
+
+    @Test
+    fun namesStoredBeforeAreShownAtOnceAndOnlyTheReadDecidesWhichSessionsAreGone() = runTest {
+        val model = model(names = mapOf("s1" to "Laptop Ani", "s2" to "Old tablet"))
+        assertEquals(mapOf("s1" to "Laptop Ani", "s2" to "Old tablet"), model.state.value.sessionNames)
+        // A failed read says nothing about what is active: every name stays.
+        api.failure = TransportError(java.io.IOException("down"))
+        model.refresh()
+        assertEquals(2, model.state.value.sessionNames.size)
+        assertTrue(savedNames.isEmpty())
+        api.failure = null
+        api.state = api.state.copy(sessions = listOf(session("s1")))
+        model.refresh()
+        assertEquals(mapOf("s1" to "Laptop Ani"), model.state.value.sessionNames)
+        assertEquals(listOf(mapOf("s1" to "Laptop Ani")), savedNames)
+    }
+
+    @Test
+    fun aSessionThatEndsLosesItsNameAndTheOthersKeepTheirs() = runTest {
+        api.state = api.state.copy(sessions = listOf(session("s1"), session("s2")))
+        val model = model()
+        model.refresh()
+        model.onNameSession("s1", "Laptop Ani")
+        model.onNameSession("s2", "Tablet")
+        model.end(session("s1"))
+        assertEquals(mapOf("s2" to "Tablet"), model.state.value.sessionNames)
+        assertEquals(mapOf("s2" to "Tablet"), savedNames.last())
     }
 
     @Test

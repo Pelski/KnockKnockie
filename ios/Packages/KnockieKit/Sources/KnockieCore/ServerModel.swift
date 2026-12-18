@@ -28,6 +28,17 @@ public struct DecisionEvent: Equatable, Sendable {
     public var approve: Bool
 }
 
+/// An approval the server gave for another time than the one asked (it holds approvals to its shortest and longest session): what the person is told.
+public struct AdjustedApproval: Equatable, Sendable, Identifiable {
+    public var id: String { request.id }
+    public var request: KnockRequest
+    /// The seconds the person chose
+    public var askedSeconds: Int
+    /// The seconds the server gave
+    public var grantedSeconds: Int
+    public var serial: Int
+}
+
 /// A refusal that has just been made and can be taken back at once: the banner that offers it is on screen for a few seconds.
 public struct RefusalOffer: Equatable, Sendable, Identifiable {
     public var id: String { request.id }
@@ -99,6 +110,8 @@ public final class ServerModel: Identifiable {
     public private(set) var refreshFailure: KnockFailure?
     /// The last decision that went through: its serial changes every time, so a view can react to each one (a haptic, say)
     public private(set) var lastDecision: DecisionEvent?
+    /// The last approval, when the server gave another time than the one chosen; cleared by the next decision or by `clearApprovalNotice`
+    public private(set) var approvalNotice: AdjustedApproval?
     /// The refusal just made, until it is taken back, another decision is made or `clearRefusalOffer` is called
     public private(set) var refusalOffer: RefusalOffer?
     /// The addresses that cannot knock now because their knock was refused; each refusal can be taken back
@@ -109,9 +122,15 @@ public final class ServerModel: Identifiable {
     public private(set) var isLive = false
     /// Whether this phone still has the key it paired with; without it nothing can be signed and the server has to be paired again
     public let hasKey: Bool
+    /// What "Let in" does without asking, for this server: changed only by an approval that was made with "remember" and went through
+    public private(set) var approvalDefaults: ApprovalDefaults
+    /// The names the person gave to browsers that are in, by session id: on this phone only, and only for sessions the server still lists
+    public private(set) var sessionNames: [String: String]
 
     @ObservationIgnored public var presence: any Presence = RefusingPresence()
     @ObservationIgnored private let backend: any KnockBackend
+    @ObservationIgnored private let defaultsStore: any ApprovalDefaultsStore
+    @ObservationIgnored private let namesStore: any SessionNameStore
     @ObservationIgnored private let signer: KnockSigner
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -124,12 +143,17 @@ public final class ServerModel: Identifiable {
 
     public nonisolated let id: UUID
 
-    public init(server: PairedServer, backend: any KnockBackend, key: any SigningKey, hasKey: Bool = true, now: @escaping @Sendable () -> Date = { Date() },
-                sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
+    public init(server: PairedServer, backend: any KnockBackend, key: any SigningKey, hasKey: Bool = true, approvalDefaults store: any ApprovalDefaultsStore = MemoryApprovalDefaultsStore(),
+                sessionNames names: any SessionNameStore = MemorySessionNameStore(),
+                now: @escaping @Sendable () -> Date = { Date() }, sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.server = server
         id = server.id
         self.hasKey = hasKey
         self.backend = backend
+        defaultsStore = store
+        approvalDefaults = store.load(for: server.id)
+        namesStore = names
+        sessionNames = names.load(for: server.id)
         self.signer = KnockSigner(key: key, now: now)
         self.now = now
         self.sleep = sleep
@@ -186,6 +210,7 @@ public final class ServerModel: Identifiable {
         if state.device.approve != server.approve { server.approve = state.device.approve }
         pending = state.pending.filter { $0.state == .pending }.sorted { $0.createdAt < $1.createdAt }
         sessions = state.sessions
+        forgetNamesOfEndedSessions()
         entries = state.entries
         blocked = state.blocked.filter { $0.until > Date() }
         let live = Set(pending.map(\.id))
@@ -242,11 +267,24 @@ public final class ServerModel: Identifiable {
     // MARK: Decisions
 
     /// Lets a browser in for `duration`, after the person proved they hold the phone. The outcome is on the request's card (`failures`).
-    public func approve(_ request: KnockRequest, for duration: LetInDuration, scope: ApprovalScope = .app) async {
+    /// - Parameter remember: make this choice the server's `approvalDefaults`, but only once the person has proved they are present and the server has taken the decision;
+    ///   an approval that is cancelled, refused or fails changes nothing.
+    public func approve(_ request: KnockRequest, for duration: LetInDuration, scope: ApprovalScope = .app, remember: Bool = false) async {
         guard begin(request) else { return }
         defer { deciding.remove(request.id) }
         guard await presence.confirm(ApprovalPrompt(request: request, scope: scope)) else { return }
-        await decide(request, approve: true, ttlSeconds: duration.seconds, scope: scope)
+        let isDecided = await decide(request, approve: true, ttlSeconds: duration.seconds, scope: scope)
+        if remember, isDecided {
+            let chosen = ApprovalDefaults(duration: duration, scope: scope)
+            defaultsStore.save(chosen, for: server.id)
+            approvalDefaults = chosen
+        }
+    }
+
+    /// Lets a browser in the way this server is set to: its `approvalDefaults`, read now. This is what a plain "Let In" does.
+    public func approveWithDefaults(_ request: KnockRequest) async {
+        let chosen = approvalDefaults
+        await approve(request, for: chosen.duration, scope: chosen.scope)
     }
 
     /// Turns a browser away.
@@ -269,7 +307,9 @@ public final class ServerModel: Identifiable {
         return true
     }
 
-    private func decide(_ request: KnockRequest, approve: Bool, ttlSeconds: Int, scope: ApprovalScope) async {
+    /// - Returns: whether the server took the decision
+    @discardableResult
+    private func decide(_ request: KnockRequest, approve: Bool, ttlSeconds: Int, scope: ApprovalScope) async -> Bool {
         do {
             let input: DecisionInput
             do {
@@ -278,22 +318,30 @@ public final class ServerModel: Identifiable {
             } catch {
                 throw KnockFailure.noKey
             }
-            _ = try await backend.decide(input)
+            let answer = try await backend.decide(input)
             lastDecision = DecisionEvent(serial: (lastDecision?.serial ?? 0) + 1, approve: approve)
             refusalOffer = approve ? nil : RefusalOffer(request: request, serial: lastDecision?.serial ?? 0)
+            approvalNotice = nil
+            if approve, let granted = answer.ttlSeconds, granted != ttlSeconds {
+                approvalNotice = AdjustedApproval(request: request, askedSeconds: ttlSeconds, grantedSeconds: granted, serial: lastDecision?.serial ?? 0)
+            }
             pending.removeAll { $0.id == request.id }
             await refresh()
+            return true
         } catch {
             let failure = KnockFailure(error)
             failures[request.id] = failure
             if failure.isFinal, !settled.contains(where: { $0.id == request.id }) { settled.append(request) }
             if failure.isFinal || failure == .offline { await refresh() }
+            return false
         }
     }
 
     // MARK: Taking a refusal back
 
     public func clearRefusalOffer() { refusalOffer = nil }
+
+    public func clearApprovalNotice() { approvalNotice = nil }
 
     /// Whether the refusal of `requestID` can be taken back from here (the server says it is still blocking, and this phone may decide).
     public func canTakeBack(_ requestID: String) -> Bool { canApprove && blocked.contains { $0.requestID == requestID } }
@@ -327,6 +375,29 @@ public final class ServerModel: Identifiable {
     }
 
     // MARK: Sessions
+
+    /// The name the person gave the session, if any.
+    public func name(of session: KnockSession) -> String? { sessionNames[session.id] }
+
+    /// Names a browser that is in, on this phone only (the server is not told). The name is trimmed; nothing left of it, or `nil`, clears it.
+    /// A session the server does not list as active is not named.
+    public func rename(_ session: KnockSession, to name: String?) {
+        guard sessions.contains(where: { $0.id == session.id }) else { return }
+        var names = sessionNames
+        names[session.id] = SessionName.normalized(name)
+        guard names != sessionNames else { return }
+        sessionNames = names
+        namesStore.save(names, for: server.id)
+    }
+
+    /// Every read is the server's whole list of active sessions: a name whose session is not on it is gone for good.
+    private func forgetNamesOfEndedSessions() {
+        let active = Set(sessions.map(\.id))
+        let kept = sessionNames.filter { active.contains($0.key) }
+        guard kept.count != sessionNames.count else { return }
+        sessionNames = kept
+        namesStore.save(kept, for: server.id)
+    }
 
     public func end(_ session: KnockSession) async {
         guard canApprove, !ending.contains(session.id) else { return }

@@ -48,7 +48,11 @@ fun interface Presence {
 
 /** What the person can do on a server's screen; the model does it in its own scope. */
 interface ServerActions {
-    fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope)
+    /**
+     * Lets a browser in. [remember] makes [duration] and [scope] the defaults of this server's primary "Let in", but only
+     * once the person has proved they hold the phone and the server has accepted the decision.
+     */
+    fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean = false)
     fun onDeny(request: GateRequest)
     fun onDismiss(request: GateRequest)
 
@@ -57,27 +61,41 @@ interface ServerActions {
 
     /** The offer to undo the refusal that was just made is over (it timed out or was used). */
     fun onUndoOfferOver(requestId: String)
+
+    /** The note that the server changed an approval's duration was shown (or is out of date). */
+    fun onApprovalNoticeOver(requestId: String)
     fun onEnd(session: GateSession)
     fun onEndGrant(session: GateSession, grant: Grant)
     fun onEndAll()
     fun onRefresh()
 
+    /**
+     * Names an active browser session on this phone only; nothing is sent. Blank [name] clears it, anything else is
+     * trimmed and kept (see [SessionNames]).
+     */
+    fun onNameSession(sessionId: String, name: String)
+
     /** Does nothing: for previews. */
     data object None : ServerActions {
-        override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope) = Unit
+        override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean) = Unit
         override fun onDeny(request: GateRequest) = Unit
         override fun onDismiss(request: GateRequest) = Unit
         override fun onUndo(requestId: String, challenge: String) = Unit
         override fun onUndoOfferOver(requestId: String) = Unit
+        override fun onApprovalNoticeOver(requestId: String) = Unit
         override fun onEnd(session: GateSession) = Unit
         override fun onEndGrant(session: GateSession, grant: Grant) = Unit
         override fun onEndAll() = Unit
         override fun onRefresh() = Unit
+        override fun onNameSession(sessionId: String, name: String) = Unit
     }
 }
 
 /** A refusal that was just made: what it takes to take it back. */
 data class UndoOffer(val requestId: String, val challenge: String, val host: String)
+
+/** An approval the server gave for another time than the one asked (it holds approvals to its shortest and longest session). */
+data class ApprovalNotice(val requestId: String, val askedSeconds: Int, val grantedSeconds: Int)
 
 /** What one server's screen shows. */
 data class ServerState(
@@ -87,6 +105,8 @@ data class ServerState(
     val approve: Boolean = true,
     val pending: List<GateRequest> = emptyList(),
     val sessions: List<GateSession> = emptyList(),
+    /** The names given on this phone to browser sessions, by session id; only sessions the server still lists keep one. */
+    val sessionNames: Map<String, String> = emptyMap(),
     val entries: List<GateEntry> = emptyList(),
     /** Requests whose decision failed for good (somebody else decided, it expired): they stay with the reason until closed. */
     val settled: List<GateRequest> = emptyList(),
@@ -97,12 +117,16 @@ data class ServerState(
     val sessionFailure: GateFailure? = null,
     /** The refusal that was just made and can be taken back right away (the Undo of a snackbar). */
     val undoOffer: UndoOffer? = null,
+    /** The last approval, when the server gave another time than the one chosen (a Snackbar says so); cleared by the next decision. */
+    val approvalNotice: ApprovalNotice? = null,
     /** Addresses blocked after a refusal, newest first; each can be let ask again. */
     val blocked: List<BlockedAddress> = emptyList(),
     val undoing: Set<String> = emptySet(),
     val undoFailures: Map<String, GateFailure> = emptyMap(),
     /** The last read failed while older data is still shown. */
     val refreshFailure: GateFailure? = null,
+    /** What the primary "Let in" approves on this server. */
+    val letInDefaults: LetInDefaults = LetInDefaults.Initial,
 ) {
     sealed interface Phase {
         data object Loading : Phase
@@ -132,8 +156,18 @@ class ServerModel(
     private val onPending: (Set<String>) -> Unit = {},
     /** Milliseconds on a monotonic clock; tests pass their virtual time. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** What the primary "Let in" approves, as stored for this server. */
+    defaults: LetInDefaults = LetInDefaults.Initial,
+    /** Stores an explicitly remembered choice after a successful approval. */
+    private val saveDefaults: (LetInDefaults) -> Unit = {},
+    /** The session names stored for this pairing. */
+    sessionNames: Map<String, String> = emptyMap(),
+    /** Stores the session names after they changed. */
+    private val saveSessionNames: (Map<String, String>) -> Unit = {},
 ) : ServerActions {
-    private val mutableState = MutableStateFlow(ServerState(serverName = server.name, approve = server.approve))
+    private val mutableState = MutableStateFlow(
+        ServerState(serverName = server.name, approve = server.approve, letInDefaults = defaults, sessionNames = sessionNames),
+    )
     val state: StateFlow<ServerState> = mutableState.asStateFlow()
 
     private var isRefreshing = false
@@ -181,6 +215,7 @@ class ServerModel(
     }
 
     private fun apply(read: media.togi.knockknockie.api.GateState) {
+        val namesBefore = mutableState.value.sessionNames
         mutableState.update { old ->
             val pending = read.pending.filter { it.state == RequestState.Pending }
             val live = pending.map { it.id }.toSet()
@@ -192,6 +227,8 @@ class ServerModel(
                 approve = read.device.approve,
                 pending = pending,
                 sessions = read.sessions,
+                // A read is the authority on which sessions are active: a name of one that is gone is forgotten.
+                sessionNames = old.sessionNames.filterKeys { id -> read.sessions.any { it.id == id } },
                 entries = read.entries,
                 blocked = read.blocked,
                 settled = settled,
@@ -199,6 +236,7 @@ class ServerModel(
                 refreshFailure = null,
             )
         }
+        mutableState.value.sessionNames.let { if (it != namesBefore) saveSessionNames(it) }
         onPending(mutableState.value.pending.map { it.id }.toSet())
     }
 
@@ -229,8 +267,8 @@ class ServerModel(
         events = null
     }
 
-    override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope) {
-        this.scope.launch { approve(request, duration, scope) }
+    override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean) {
+        this.scope.launch { approve(request, duration, scope, remember) }
     }
 
     override fun onDeny(request: GateRequest) {
@@ -245,6 +283,10 @@ class ServerModel(
 
     override fun onUndoOfferOver(requestId: String) {
         mutableState.update { if (it.undoOffer?.requestId == requestId) it.copy(undoOffer = null) else it }
+    }
+
+    override fun onApprovalNoticeOver(requestId: String) {
+        mutableState.update { if (it.approvalNotice?.requestId == requestId) it.copy(approvalNotice = null) else it }
     }
 
     override fun onEnd(session: GateSession) {
@@ -263,10 +305,23 @@ class ServerModel(
         scope.launch { refresh() }
     }
 
+    override fun onNameSession(sessionId: String, name: String) {
+        val state = mutableState.value
+        if (state.sessions.none { it.id == sessionId }) return
+        val clean = SessionNames.normalize(name)
+        val names = if (clean == null) state.sessionNames - sessionId else state.sessionNames + (sessionId to clean)
+        if (names == state.sessionNames) return
+        mutableState.update { it.copy(sessionNames = names) }
+        saveSessionNames(names)
+    }
+
     // Decisions
 
-    /** Lets a browser in for [duration], after the person proved they hold the phone. The outcome is on the request's card. */
-    suspend fun approve(request: GateRequest, duration: LetInDuration, approvalScope: ApprovalScope) {
+    /**
+     * Lets a browser in for [duration], after the person proved they hold the phone. The outcome is on the request's card.
+     * With [remember], the choice becomes this server's defaults only after the server accepts the approval.
+     */
+    suspend fun approve(request: GateRequest, duration: LetInDuration, approvalScope: ApprovalScope, remember: Boolean = false) {
         if (!begin(request)) return
         try {
             if (!mutableState.value.approve) {
@@ -275,7 +330,7 @@ class ServerModel(
             }
             val asked = presence() ?: return
             when (asked.confirm(Approval(request.host, request.code, request.ip.orEmpty(), request.app.name, request.app.id, approvalScope))) {
-                PresenceResult.Confirmed -> decide(request, approve = true, ttlSeconds = duration.seconds, scope = approvalScope)
+                PresenceResult.Confirmed -> decide(request, duration, approvalScope, remember)
                 PresenceResult.Cancelled -> Unit
                 PresenceResult.Unavailable -> fail(request, GateFailure.NoScreenLock)
             }
@@ -284,11 +339,17 @@ class ServerModel(
         }
     }
 
+    private fun saveAsDefaults(defaults: LetInDefaults) {
+        if (mutableState.value.letInDefaults == defaults) return
+        mutableState.update { it.copy(letInDefaults = defaults) }
+        saveDefaults(defaults)
+    }
+
     /** Turns a browser away. */
     suspend fun deny(request: GateRequest) {
         if (!begin(request)) return
         try {
-            decide(request, approve = false, ttlSeconds = 0, scope = ApprovalScope.App)
+            decide(request, duration = null, scope = ApprovalScope.App)
         } finally {
             mutableState.update { it.copy(deciding = it.deciding - request.id) }
         }
@@ -350,20 +411,23 @@ class ServerModel(
         }
     }
 
-    private suspend fun decide(request: GateRequest, approve: Boolean, ttlSeconds: Int, scope: ApprovalScope) {
+    private suspend fun decide(request: GateRequest, duration: LetInDuration?, scope: ApprovalScope, remember: Boolean = false) {
+        val approve = duration != null
         try {
             val body = try {
-                signer.decision(request.id, request.challenge, approve, ttlSeconds, scope, request.app.id, request.host, request.ip.orEmpty(), request.code)
+                signer.decision(request.id, request.challenge, approve, duration?.seconds ?: 0, scope, request.app.id, request.host, request.ip.orEmpty(), request.code)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 throw NoKey()
             }
-            api.decide(body)
+            val answer = api.decide(body)
+            if (remember && duration != null) saveAsDefaults(LetInDefaults(duration, scope))
             mutableState.update { state ->
                 state.copy(
                     pending = state.pending.filterNot { it.id == request.id },
                     // a refusal can be taken back right away; the offer is for the latest one only
                     undoOffer = if (approve) state.undoOffer else UndoOffer(request.id, request.challenge, request.host),
+                    approvalNotice = answer.ttlSeconds?.takeIf { approve && it != duration?.seconds }?.let { ApprovalNotice(request.id, duration?.seconds ?: 0, it) },
                 )
             }
             refresh()
