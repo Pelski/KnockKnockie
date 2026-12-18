@@ -5,17 +5,16 @@
 The project's own tests do not cover everything. Tried once by you, before the gate protects something you care about:
 
 - **The container and your proxy.** `docker build` (or pull the image) and `docker compose up` for the proxy you use, with your domain and
-  certificates. Nothing here has been run under a Docker daemon: the compose files were only parsed, and the image was never built or
-  started by the project. Check `knockknockie config check`, `knockknockie health`, the plain `403` and the landing page for your hosts,
+  certificates. Parsing a Compose file is not a deployment test. Check `knockknockie config check`, `knockknockie health`, the plain `403` and the landing page for your hosts,
   and that your protected application is not reachable except through the proxy.
 - **The systemd unit**, if you use it (`systemctl status`, `systemd-analyze verify`, `systemd-analyze security`): it was never started.
-- **A real push on each phone.** APNs and FCM were tested only against fake servers. Pair a phone, knock, and see the notification arrive;
+- **A real push on each phone.** The automated tests use local substitutes for APNs and FCM. Pair a phone, knock, and see the notification arrive;
   an APNs sandbox/production or bundle-id mismatch and an FCM project mismatch only show up here.
 - **The notification actions, locked and unlocked.** Press **Refuse** and **Let in** on a locked phone and on an unlocked one, and
   confirm the behaviour you expect: Refuse works locked; Let in needs the unlocked phone (and on Android the biometric prompt, which
-  must show the host, code and address). None of the notification code ran on a device.
+  must show the host, code and address).
 - **A Release build of each app**, installed on a phone, paired, and used for a knock: the camera scan, the hardware key, the
-  biometric prompt and the pairing confirmation dialog have not run on a device. The first Android build command makes a debug build; build
+  biometric prompt and the pairing confirmation dialog need a real device check. The first Android build command makes a debug build; build
   a release for the phone you carry.
 - **Your proxy chain.** Send a request with a forged `X-Forwarded-For` and forged `X-KK-*` headers, and a request whose absolute
   request line and `Host` header differ (nginx), and look at the `ip` and `host` in `request_created`. With a CDN, check that it
@@ -62,37 +61,42 @@ the same way. Keep a backup before upgrading, and do not run an older server on 
 
 ## Backup and restore
 
-What matters is `devices.json`. Without a backup you lose the pairings and nothing else of consequence; with one you keep them. The other
-files are history and sessions.
+**Treat every backup as a secret.** It can contain webhook signing secrets, APNs and FCM credentials uploaded in the
+console, `ticket.key`, device registrations and visitor history. Encrypt backups at rest, restrict access and store them
+outside the repository. Back up the proxy secret, startup configuration and any external secret files separately.
 
-A consistent copy is a copy of the whole directory while the server is stopped, or any copy taken while it runs (each file is replaced
-atomically, so a file is never half-written; two files may be a moment apart, which does not matter here).
+Stop the server and copy the **whole** state directory, including `settings.json` (rules and apps). Individual files are
+replaced atomically, but copying a live directory can mix different versions of devices, approvals and sessions.
+Run the following from a private backup directory. Check that the archive was created successfully.
 
 ```sh
 # binary install
+umask 077
 sudo systemctl stop knockknockie
-sudo tar czf knockknockie-state-$(date +%F).tgz -C /var/lib knockknockie
+sudo tar czf - -C /var/lib knockknockie > "knockknockie-state-$(date +%F-%H%M%S).tgz"
 sudo systemctl start knockknockie
 
-# docker compose: copy the volume (use the project's volume name, see `docker volume ls`)
+# Docker Compose: set COMPOSE_FILE to the absolute path of your compose.yaml.
+# Verify the volume name with `docker volume ls` first.
+umask 077
 docker compose stop knockknockie
-docker run --rm -v caddy_kk-data:/data -v "$PWD":/backup alpine \
-  tar czf /backup/knockknockie-state-$(date +%F).tgz -C /data .
+docker run --rm --network none -v caddy_kk-data:/data:ro \
+  alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc \
+  tar czf - -C /data . > "knockknockie-state-$(date +%F-%H%M%S).tgz"
 docker compose start knockknockie
 ```
 
 (The docker commands were not run on the machine this documentation was written on; the volume name is `<project>_kk-data`, the
 project being the directory name unless you set `-p`.)
 
-**A restored backup brings back what was ended since.** Ended sessions are open again and removed devices are paired again, because
-the backup is a copy of the state at that time. After restoring, end what should not exist: `knockknockie sessions end --all` and
-`knockknockie devices remove <id>` for every device that was removed since the backup. Do the same after restoring a copy of a
-virtual machine or a volume snapshot.
+**Restoring also rolls back revocations and policy changes.** Keep traffic and outbound notifications isolated during recovery,
+including after a VM or volume rollback. Stop the server, restore the files with their original owner (`knockknockie` for the
+unit, `65532` in the container), mode 0600 for files and 0700 for the directory, then start the server in isolation.
 
-Restore: stop the server, put the files back with the same owner (`knockknockie` for the unit, `65532` in the container) and mode
-0600/0700, start the server. Keep backups as private as the state: they contain the public keys and the history of addresses, not the
-private keys of your phones, and not your push credentials or the proxy secret (those live in your configuration; back them up
-separately and keep them secret).
+Before reconnecting it, run `knockknockie sessions end --all`, review `knockknockie devices` and `knockknockie keys`,
+and remove any previously revoked entries with `devices remove <id>` and `keys remove <id>`. Review rules, apps,
+webhook destinations and push credentials against the intended configuration. Check `knockknockie health` and test
+the rules before letting visitors back in.
 
 ## Upgrading
 
@@ -114,7 +118,7 @@ One JSON object per line on standard output: `docker compose logs -f knockknocki
 Filter with `jq`:
 
 ```sh
-docker compose logs --no-log-prefix knockknockie | jq -c 'select(.event == "request_created")'
+docker compose logs --no-log-prefix knockknockie | jq -Rc 'fromjson? | select(.event == "request_created")'
 ```
 
 A line looks like
@@ -148,7 +152,8 @@ A line looks like
 | `webhook_saved`, `webhook_removed`, `webhook_failed`, `webhook_dropped`, `webhook_error` | webhook management (never the URL or secret); a delivery given up after its retries; dropped because the queue was full; an event that could not be encoded |
 | `state_dir_tightened` | the state directory had looser permissions and was made 0700 (`was`, `now`) |
 
-Logs hold addresses; treat them accordingly. They never hold cookies, tokens, signatures or secrets.
+Structured logs include addresses and codes. **Standard error can also contain the first-run admin setup link.**
+Container logs and the system journal can combine both streams. Restrict access and redact logs before sharing them.
 
 ## Health
 
@@ -161,20 +166,24 @@ Logs hold addresses; treat them accordingly. They never hold cookies, tokens, si
 
 ## Revoking, and when it fails
 
-`knockknockie devices remove <id>` removes the device **and ends the sessions it approved**, and withdraws approvals no browser has
-collected yet. `knockknockie sessions end <id>` and `sessions end --all` end sessions. All of them write the state to disk before they
-answer. If the write fails (disk full, read-only directory, wrong owner), the command and the app API answer with an error
-(`storage_error`, HTTP 500; on the admin socket the message reads "the change could not be written to the state directory: the device
-is removed in memory but will come back after a restart; fix the disk and try again", or "...: it is lost on restart; ..." for
-sessions) instead of claiming success. A retry keeps answering `storage_error` until the write is durable: it never turns into "unknown
-session" or "unauthorised", and a device removed in memory but not yet on disk can only still call `DELETE /v1/device` (so that its own
-retry sees the 500), while every other call from it is refused at once. The session or device is already gone from memory but would
-come back after a restart. Fix the disk, then repeat the command. Do not read a failed `devices remove` as done.
+`knockknockie devices remove <id>` removes the device, revokes its grants and withdraws its uncollected approvals.
+A session with grants from other approvers can remain open. `knockknockie sessions end <id>` ends a whole session.
 
-**While a disk write fails, approvals still work, in memory only.** A browser can still be let in, but nothing of it survives a restart,
-and only revocations answer 500. Watch for `state_error` in the log and treat it as urgent.
+**A failed revocation is not done.** A removal or ending is acknowledged only when every file it touched is on disk
+(for a device: `devices.json`, `sessions.json` and `requests.json`). If one of them cannot be written, the command
+keeps answering `storage_error` when you repeat it, even when the others were written, and succeeds on the first
+retry after storage works. After a storage error, memory and disk can disagree and a later "unknown device"
+does not prove all related grants were saved as revoked, unless an earlier retry succeeded. Isolate the service, fix storage, retry the removal and run
+`knockknockie sessions end --all` if you cannot account for every grant. Check the logs for `state_error` and verify
+devices, keys and sessions after a controlled restart before restoring traffic.
+
+Approvals and pairings can still succeed in memory during a write failure. Treat any `state_error` as urgent.
 
 ## Everyday commands
+
+On a host with multiple instances, run `knockknockie config check --config FILE` first and verify the configured
+`state_dir` and `socket`. Pass the same configuration to each command. A `--config` (or `KNOCKKNOCKIE_CONFIG`) file that is missing,
+unreadable or invalid makes the command fail without contacting any server; the defaults apply only when no file is named.
 
 ```sh
 knockknockie devices                      # who is paired
@@ -222,7 +231,7 @@ Start with `knockknockie config check`, the log, and a request by hand ([install
 | Console sign-in says "that key was not accepted" | The key is wrong, removed, or has neither `read` nor `admin`. Failed sign-ins are rate-limited per address (`pair_attempts` per `pair_window`). A key is shown only once at creation: make a new one. |
 | A webhook receiver sees nothing, or the log shows `status 401` | Check the delivery log (console, or `GET /api/v1/webhooks/<id>/deliveries`) and `knockknockie webhooks test <id>`. 401 usually means the receiver's secret differs; a connection error means the URL is not reachable from the server; a URL that is not https or private is refused when saved ([webhooks.md](webhooks.md)). |
 | I lost the admin key (the console key) | The key is shown once and only a hash is kept. On the machine: `knockknockie keys create --name console --scope admin` makes a new one while the server runs (and `keys remove <id>` the old one). A **setup link is not printed again** on a later start (only the hint); if no admin key is left at all (for example `keys.json` was deleted), make one with `knockknockie keys create` on the machine (it talks to the **running** server through the admin socket, so start the server first). The state directory is the secret. |
-| The server will not start: "`push.json` is damaged" | The console-set push credentials cannot be read | Restore the file from a backup, or remove it and upload the credentials again in the console's setup guide |
+| The server will not start: "`push.json` is damaged" | The console-set push credentials cannot be read. Restore the file from a trusted backup, or remove it and upload the credentials again in the console's setup guide. |
 | The server will not start: "`settings.json` is damaged or no longer valid" | The stored settings cannot be read, fail validation, or **the file is missing while `devices.json` and friends exist** (someone deleted it, or a restore forgot it) (a damaged disk, a hand edit, a version change). The server refuses rather than silently replace the rules and apps you changed at runtime. Restore the file from a backup or fix it; or start **once** with `KNOCKKNOCKIE_RESET_SETTINGS=true`: the damaged file is kept as `settings.json.corrupt-<time>` and the configuration's settings are used (default action `challenge`). Then **remove the variable** (while it is on it replaces missing or damaged settings at every start, and says so in the log and in `config check`) and reapply your rules with `knockknockie settings put`. |
 | `403 admin_listener_only` on `/api/v1/...` | An `admin` key used on the public API host: admin calls belong on the console host (behind the gate), or turn on `api_admin` knowing what it means ([api.md](api.md#where-it-is-served)). |
 | Live updates stop; the app shows stale data | A proxy buffers or times out the event stream. Turn off buffering for the API host and allow long reads ([proxies/other.md](proxies/other.md)). |

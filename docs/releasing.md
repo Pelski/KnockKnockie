@@ -2,9 +2,16 @@
 
 ## First publication
 
-1. Push `main` to `Pelski/knockknockie`. Review the author email and files before making the repository public.
-2. Enable GitHub Actions. No secrets are needed: the workflows use the built-in `GITHUB_TOKEN`.
-3. Enable *private vulnerability reporting* (Settings, Code security) so that `SECURITY.md` works.
+1. Before the first push, check the destination, author and committer addresses in the entire history, not just the current
+   files. Review `git log --all --format='%h %an <%ae> %cn <%ce>'` and `gitleaks git --log-opts=--all --redact .` locally.
+   Review matches against the examples and test vectors. Rotate any real credentials before removing them from history.
+   Check the clone, advisory and release URLs and GHCR owner against the intended repository.
+2. Enable GitHub Actions with read-only default token permissions. No additional secrets are needed for GHCR.
+   Protect `main` and restrict creation, updates and deletion of `v*` tags to release maintainers. A push to `main`
+   publishes `:main`; a pull request only builds the image with read-only permissions. Manual image publication
+   is limited to `main` and validated version tags.
+3. Enable *private vulnerability reporting* (Settings, Code security) so that `SECURITY.md` works. Enable secret scanning
+   and push protection where available. Push `main` and confirm all CI jobs pass before tagging.
 4. Put the first changelog section in order (below) and push a tag. `image.yml` publishes the image on the tag.
 5. The first push of a package to GHCR creates it **private**. Open the package settings and make it public, and link it to the
    repository, otherwise `docker compose pull` fails for everyone else.

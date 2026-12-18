@@ -8,7 +8,27 @@ See [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+- On the landing page, Space now presses the button from anywhere on the page, even after a click moved the focus.
+  The page carries one small script for this, allowed by its hash in the Content-Security-Policy.
+
+- In Knockie on iOS and Android, **Let in** uses your saved choice for that server after device authentication.
+  It starts at one hour for this app. The separate options button lets you choose a different scope and duration.
+  **Access** and **History** are now separate tabs. Open an active browser session to give it a name on this phone.
+
+- Knockie on iOS and Android now tells you when the server let a browser in for another time than you chose, because of
+  `min_session` or `max_session`. Approval answers carry the duration given as `ttlSeconds`.
+
+- Removing a device or key and ending a session now answer `storage_error` until every file the change touched is on
+  disk, not only the first one written. Retrying the same removal or ending (by id or id prefix) after a partial write
+  no longer answers "unknown device" or "unknown session"; it succeeds once the disk works.
+
+- Clarified the early-access status, the limits of browser approval and how to protect backups and recover after storage errors.
+- Restricted image publication to `main` and validated version tags. Pull requests build without package write access.
+
 ## [2026.12.0] - 2026-12-16
+
+**Early access.** KnockKnockie is an extra checkpoint before your services, not a replacement for their authentication
+or authorization. It needs further work and testing. Do not rely on it as your only protection.
 
 The first version. KnockKnockie (the server) and Knockie (the iPhone and Android approval apps). The project is **source-available, not open source**:
 PolyForm Noncommercial License 1.0.0 ([LICENSE.md](LICENSE.md)), free for noncommercial use, with a paid licence for commercial use
@@ -24,7 +44,7 @@ PolyForm Noncommercial License 1.0.0 ([LICENSE.md](LICENSE.md)), free for noncom
 - **Refusals are `403`** (never `401`, which makes clients with stored passwords delete them) with a configurable marker header and
   `Cache-Control: no-store`. A browser navigation gets the landing page: a logo and one line that is the button. After a press,
   the waiting page shows the code as dots and reloads every two seconds; an approved browser collects a session cookie. Pages
-  carry no script and a strict Content-Security-Policy.
+  have a strict Content-Security-Policy.
 - **Rules and apps** ([docs/rules.md](docs/rules.md)): an ordered list of rules, first match wins, with `host[/path]` patterns (a path matches whole segments, after
   normalisation), an optional `from` list of client networks, and the actions `allow`, `challenge` (the gate) and `block` (a bare refusal that sessions and passes do not
   override); a `default_action`; `outside_domain` for other hosts. Ambiguous paths (encoded slashes and dots, `;`, control characters) are never allowed and never narrowed to an
@@ -107,11 +127,11 @@ PolyForm Noncommercial License 1.0.0 ([LICENSE.md](LICENSE.md)), free for noncom
   stored in clear (mode 0600). The setup snippets never show the proxy secret. A session's `lastPath` is stored as the site sent it (never a query), so tokens in paths show there; `letInBefore` is about the address, which may be shared. See [docs/security.md](docs/security.md).
 - The pages have a new default look: small upper-case monospace text, the line of text before the dots on the waiting page.
 
-- Both listeners default to `127.0.0.1`. The server refuses to start with a gate listener reachable beyond the machine and no
+- All three listeners default to `127.0.0.1`. The server refuses to start with a gate listener reachable beyond the machine and no
   `proxy_secret`, unless `allow_open_gate` says the network is trusted. `country_header` is empty by default. nginx's status mode is
   the path `/verify/status`, and the examples build `X-Original-URL` from `$host`. `/page` answers any method.
 - `knockknockie pair` waits for the phone and prints the key fingerprint of what enrolled; `devices` lists fingerprints. Removing a
-  device ends the sessions it approved and withdraws its uncollected approvals; revocations report storage errors instead of success.
+  device revokes its grants and withdraws its uncollected approvals; revocations report storage errors instead of success.
 - The deploy examples use two networks (the gate is reachable only from the proxy), read-only containers without capabilities, proxy
   images pinned by digest, and Traefik without the Docker socket and with a `kk-strip` middleware. A systemd configuration is included.
 - The apps ask for presence before signing from a notification on Android, answer a notification only for the server it names, refuse
@@ -119,8 +139,8 @@ PolyForm Noncommercial License 1.0.0 ([LICENSE.md](LICENSE.md)), free for noncom
   wrapper and dependencies are pinned by checksum.
 - The state directory must belong to the server's user, and one that is open to others and already holds state files is refused rather than
   trusted; otherwise it is tightened to 0700 and logged. A configuration whose `max_devices` x `api_rate_key` x 3 exceeds the 20000
-  remembered nonces is an error. Retried revocations keep answering `storage_error` until the write is durable, and `pair` waits for the
-  whole life of the link. `/verify/status` always answers 403. The Caddy example removes every other header family the gate understands.
+  remembered nonces is an error. `pair` waits for the whole life of the link. `/verify/status` uses 403 for refusals.
+  The Caddy example removes every other header family the gate understands.
   A new line of refused attempts wakes the apps at most every five seconds; the apps read at most once per second (Android) or two (iPhone).
 - The Android approval prompt names the host, code and address; the apps show `storage_error` as its own message and never treat it as done.
 - The new surface (path rules that depend on the proxy and the application agreeing, API keys and `approve` keys, the public API host, webhooks, the console) is described with its

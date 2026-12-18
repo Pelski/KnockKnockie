@@ -173,7 +173,8 @@ curl -s -H "Authorization: Bearer $APPROVE_KEY" -H 'Content-Type: application/js
 ```
 
 `scope` `app` lets the browser into the request's app only, `all` into every gated app (a block rule still wins). For a deny send scope
-`app` and `ttlSeconds` `0`. `ttlSeconds` is clamped to `min_session` and `max_session`. A second decision is `409 already_decided`; an
+`app` and `ttlSeconds` `0`. `ttlSeconds` is clamped to `min_session` and `max_session`, and an approval answers with the
+duration it gave: `{"request":{ … },"ttlSeconds":300}`. A second decision is `409 already_decided`; an
 `admin`-only key gets `403 scope`.
 
 **With a `relay` key**, the body also carries the paired device's `keyId` and its `signature` over the decision message, so the

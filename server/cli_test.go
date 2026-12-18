@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -468,5 +469,32 @@ func TestCLIHealthIsNonZeroWhenDegradedUnlessAllowed(t *testing.T) {
 	}
 	if code, out, _ := c.run("health", "--allow-degraded"); code != 0 || !strings.Contains(out, "degraded: keys.json") {
 		t.Errorf("tolerated: %d %s", code, out)
+	}
+}
+
+func TestCLIExplicitMissingConfigRefused(t *testing.T) {
+	c := newCLIEnv(t)
+	missing := filepath.Join(c.dir, "nope.json")
+	for _, vars := range []map[string]string{c.vars, func() map[string]string {
+		m := map[string]string{}
+		for k, v := range c.vars {
+			m[k] = v
+		}
+		m["KNOCKKNOCKIE_CONFIG"] = missing
+		return m
+	}()} {
+		args := []string{"sessions", "end", "--all"}
+		if len(vars) == len(c.vars) {
+			args = append(args, "--config", missing)
+		}
+		var out, errb strings.Builder
+		code := runCLI(args, envOf(vars), &out, &errb, false)
+		if code == 0 || !strings.Contains(errb.String(), "nope.json") || strings.Contains(errb.String(), "cannot reach") {
+			t.Fatalf("explicit missing config: %d %q", code, errb.String())
+		}
+	}
+	// no file named: defaults (here the test instance's environment) still work
+	if code, _, e := c.run("sessions"); code != 0 {
+		t.Fatalf("default config: %d %s", code, e)
 	}
 }

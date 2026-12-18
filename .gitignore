@@ -6,6 +6,15 @@
 
 # Secrets and local settings: never commit these
 .env
+.env.*
+!.env.example
+*.key
+*.pfx
+*.p8.txt
+*.credentials.json
+*-firebase-adminsdk-*.json
+service-account.json
+fcm.json
 *.p8
 *.pem
 *.jks
@@ -21,7 +30,28 @@ secrets/
 /deploy/systemd/proxy_secret
 /deploy/systemd/env
 
+# Local server state and the backups described in docs/operations.md
+admin.sock
+state.lock
+devices.json
+sessions.json
+requests.json
+entries.json
+settings.json
+keys.json
+webhooks.json
+push.json
+*.json.corrupt-*
+.tmp-*
+*.tgz
+*.tar.gz
+*.tar
+*.json.bak
+*.json.bak-*
+
 # Build output
+Knockie_v*_unsigned.apk
+Knockie_v*_unsigned.xcarchive.zip
 /server/bin/
 /server/coverage.out
 /dist/

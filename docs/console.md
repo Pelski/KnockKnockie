@@ -19,7 +19,7 @@ You sign in with an API key. You get the first one in one of two ways:
   (the structured log only says `setup_link_issued`, never the token): `<console_url>/setup#<token>`. Set `console_url` (the public https address of the console, for example `https://console.example.com`, inside `cookie_domain` and a different host from `public_url`; the compose files and the systemd
   example already do) so that the link carries your address; without it the link is the path alone, and on a loopback console the server also prints a `http://127.0.0.1:<port>/setup#…`
   form for this machine. The token is 256 random bits, kept only as a hash, valid for **30 minutes** and **one use**, and refused as soon as any admin key exists. The setup page takes it
-  from the address (the fragment never reaches a proxy or a log), makes the first admin key, **shows it once**, and signs you in; then the [setup guide](#the-setup-guide) starts. If the link
+  from the address (the browser does not send the fragment to the proxy, but the complete link is in the startup output), makes the first admin key, **shows it once**, and signs you in; then the [setup guide](#the-setup-guide) starts. If the link
   has expired, there is no second link (a later start prints only the command-line hint): use the command line below. Option `setup_link: false` turns the link, and the gate window, off.
 - **On the command line:**
 
@@ -161,13 +161,15 @@ After the first sign-in the console opens a **Setup** guide at `/guide` of seven
    proxy secret**: they read it from the environment variable `KK_PROXY_SECRET` and show the option name (`proxy_secret`), so that an admin key cannot be used to read a gate bypass out of the console.
    Put the secret into the proxy yourself. A *Behind a CDN* disclosure inside this step shows the settings and headers that change when a CDN sits in front ([recipes.md](recipes.md#behind-a-cdn-cloudflare-and-similar)).
 2. **Pair your phone.** A pairing QR code in the browser, with the link and typed code; the step turns done with a live "paired" and the **fingerprint** to compare with the phone.
-3. **Get notified when someone knocks.** Push credentials, set **here** instead of in the environment: for the iPhone the APNs `.p8` key (upload or paste) with key id, team id, bundle id and
+3. **Get notified when someone knocks.** Push credentials, set **here** instead of in the environment: for the iPhone upload the APNs `.p8` key with key id, team id, bundle id and
    environment; for Android the Firebase service-account JSON. They are validated before they are kept (a service account's `token_uri` must be exactly `https://oauth2.googleapis.com/token`) and stored in the state directory (`push.json`, mode 0600). **No API ever returns them**: the console
    shows only "configured" and the key id or project id; you can replace or remove them. Credentials set in the configuration file or environment win and show as fixed. **Send a test notification**
    sends one to each paired phone and shows the provider's real answer; it carries no knock data, so there is nothing to approve. Without this step the apps still work while open. Details of the provider
    side are in [apps.md](apps.md).
-4. **Choose who gets in without asking.** **Add my network** prefills the address the console sees (a `/32`, or the `/64` around an IPv6 address; editable) as an "always let in" entry for your own network. When that address is **shared** (loopback, private, CGNAT, link-local, or the connection's own peer, such as the proxy's or a container network's address, the same for every visitor) there is **no prefill**, and the console asks for confirmation before a rule from such a range or an unrestricted "allow everything", and a
-   plain list of hosts for public pages. These are the same entries as the Rules screen ([rules.md](rules.md)).
+4. **Choose who gets in without asking.** **Add my network** suggests the address the console sees (a `/32` or an IPv6 `/64`)
+   unless it looks shared, for example a proxy's address. Check the network before saving. For public pages, enter only
+   the hosts or paths you want to make public. **Do not rely on a confirmation prompt.** A wildcard `*` or moving
+   *Everything else* to *Always* can open all otherwise unmatched sites. Verify the saved [rules](rules.md) with the tester.
 5. **Sign-in page** (optional). If your sites send people to a single sign-on host, pick the provider (Authentik, Authelia, Keycloak, Zitadel, Pocket ID, Other or None), type the sign-in address and press **Add the sign-in page**: it adds a shared
    app so that an approved browser is not asked again at the login host. It also shows the proxy configuration with the gate first, and, off by default, a button to let the provider's token endpoints in. See [sign-in.md](sign-in.md).
 6. **Things that cannot knock** (optional). Phone apps and webhooks, public files, health checks, calendars and feeds, git and package registries, an installed web app: each case is one click that adds an "always let in" rule,

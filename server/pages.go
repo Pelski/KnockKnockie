@@ -67,6 +67,17 @@ func newPages(pc pageConfig) *pages {
 	return p
 }
 
+// pressScript submits the landing form on Space from anywhere on the page, even after a click moved the focus off the
+// button. The submit listener lets only one press through, including the button's own activation; pageshow re-arms
+// it when the browser restores the page from its back/forward cache.
+const pressScript = `(function(){var s=0,f=document.forms[0];` +
+	`addEventListener("pageshow",function(){s=0});` +
+	`addEventListener("submit",function(e){if(s)e.preventDefault();s=1},true);` +
+	`addEventListener("keydown",function(e){if(e.key!==" "&&e.code!=="Space"||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;` +
+	`e.preventDefault();if(e.repeat||s)return;if(f.requestSubmit)f.requestSubmit();else{s=1;f.submit()}},true)})()`
+
+var pressScriptHash = cspHash(pressScript)
+
 func cspHash(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
@@ -140,6 +151,9 @@ type pageData struct {
 	Code   string // waiting page when set
 	ReqID  string // waiting page: seeds the dots
 	Action string // press target of the landing page
+	// Preview: the console shows the page in a frame; it carries no script there, so a key press in the console
+	// cannot submit the preview's form.
+	Preview bool
 }
 
 // render returns the page and the Content-Security-Policy that admits exactly its styles.
@@ -216,7 +230,15 @@ func (p *pages) render(d pageData, now time.Time) (body []byte, csp string) {
 	} else {
 		b.WriteString(`<form method="post" action="` + html.EscapeString(d.Action) + `"><button autofocus>` + html.EscapeString(c.Landing) + `</button></form>`)
 	}
-	b.WriteString(`</main></body></html>` + "\n")
+	b.WriteString(`</main>`)
+	landing := !d.Denied && !waiting && !d.Preview
+	if landing {
+		b.WriteString(`<script>` + pressScript + `</script>`)
+	}
+	b.WriteString(`</body></html>` + "\n")
 	csp = "default-src 'none'; img-src data:; style-src " + styles + "; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+	if landing {
+		csp += "; script-src " + pressScriptHash
+	}
 	return []byte(b.String()), csp
 }

@@ -75,8 +75,8 @@ func atof(s string) float64 {
 }
 
 // The gate's pages hand over to one another: where cross-document view transitions exist the mark glides to its place on
-// the next page and the rest crossfades, the press answers at once, and reduced motion keeps the crossfade only. The
-// pages still carry no script.
+// the next page and the rest crossfades, the press answers at once, and reduced motion keeps the crossfade only. Only
+// the landing page has a script (the Space key), admitted by its hash.
 func TestGatePagesHandOverAndAnswerThePress(t *testing.T) {
 	e := newEnv(t)
 	p := e.rt.st.eff().Pages
@@ -92,7 +92,12 @@ func TestGatePagesHandOverAndAnswerThePress(t *testing.T) {
 				t.Errorf("%s lacks %s", name, want)
 			}
 		}
-		if strings.Contains(page, "<script") || strings.Contains(csp, "script-src") && !strings.Contains(csp, "default-src 'none'") {
+		hasScript := strings.Contains(page, "<script")
+		if name == "landing" {
+			if !hasScript || !strings.Contains(csp, "script-src "+pressScriptHash) || strings.Contains(csp, "unsafe") {
+				t.Errorf("landing: the press script must be admitted by its hash only: %s", csp)
+			}
+		} else if hasScript || strings.Contains(csp, "script-src") {
 			t.Errorf("%s: no script", name)
 		}
 		if strings.Contains(page, "transition:all") || strings.Contains(page, "ease-in ") {

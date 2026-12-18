@@ -94,7 +94,9 @@ func (s *store) marshal(bit uint8) ([]byte, error) {
 }
 
 // persist writes the files in mask, each atomically. Marshalling and writing happen under saveMu so an older
-// snapshot can never overwrite a newer one. A failed write leaves the file marked dirty for the next try.
+// snapshot can never overwrite a newer one. A failed write leaves the file marked dirty for the next try. The
+// revocations kept in memory (removed devices and keys, ended sessions) are forgotten only when no file they touched
+// waits for the disk any more, not when the first of those files is written.
 func (s *store) persist(mask uint8) error {
 	s.saveMu.Lock()
 	defer s.saveMu.Unlock()
@@ -106,37 +108,23 @@ func (s *store) persist(mask uint8) error {
 		}
 		s.mu.Lock()
 		s.dirty &^= f.bit
+		s.pending &^= f.bit // an urgent change marked from here on keeps the file pending
+		s.inflight |= f.bit
 		data, err := s.marshal(f.bit)
-		var durable []string // removals this write contains
-		if f.bit == fDevices {
-			for id := range s.removed {
-				durable = append(durable, id)
-			}
-		}
-		if f.bit == fKeys {
-			for id := range s.removedKeys {
-				durable = append(durable, id)
-			}
-		}
 		s.mu.Unlock()
 		if err == nil {
 			err = writeFileAtomic(filepath.Join(s.dir, f.name), data)
 		}
 		s.mu.Lock()
+		s.inflight &^= f.bit
 		if err == nil {
-			s.failed &^= f.bit
-			for _, id := range durable {
-				delete(s.removed, id)
-				delete(s.removedKeys, id)
-			}
+			s.settle()
 		} else {
-			s.failed |= f.bit
+			s.dirty |= f.bit
+			s.pending |= f.bit
 		}
 		s.mu.Unlock()
 		if err != nil {
-			s.mu.Lock()
-			s.dirty |= f.bit
-			s.mu.Unlock()
 			s.log.log("state_error", "file", f.name, "error", err.Error())
 			if first == nil {
 				first = err

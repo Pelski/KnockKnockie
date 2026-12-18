@@ -16,7 +16,8 @@ There are two layers, because some things cannot change under a running server a
 - **Bootstrap** options are read at start and need a restart to change: the listeners (`listen`, `api_listen`, `admin_listen`), `state_dir` and
   `socket`, `public_url` and `server_name`, `cookie_domain`, the cookie names and other gate wiring (`proxy_secret`, `client_ip_header` and hops,
   `outside_domain`, `public_scheme`, `refusal_status`, `marker_*`, `reserved_prefix`, `pass_header`), the API's own limits (`api_rate_*`,
-  `pair_*`, `sse_*`, `max_devices`) and the push credentials. They live only in the configuration file and the environment.
+  `pair_*`, `sse_*`, `max_devices`) and any push credentials supplied at startup. When a provider is not configured at
+  startup, its credentials can be set in the console and are stored in `push.json` in the [state directory](operations.md#the-state-directory).
 - **Settings** are changed at runtime, in the [console](console.md), with `knockknockie settings get|put` (and `rules`), or through
   [the API](api.md#settings): the rules and apps ([rules.md](rules.md)), `default_action` and `block_status`, the limits and lifetimes, the
   retention bounds, the push texts, and everything about the pages. They are stored in the state directory (`settings.json`). A change applies to

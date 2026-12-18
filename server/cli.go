@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -183,7 +184,15 @@ type adminClient struct {
 }
 
 func newAdminClient(env func(string) string, path string, stderr io.Writer) (*adminClient, bool) {
-	cfg, _, _ := loadConfig(path, env)
+	cfg, errs, _ := loadConfig(path, env)
+	if path != "" {
+		// An explicitly named file that cannot be used must not silently turn into the default instance.
+		for _, e := range errs {
+			if strings.HasPrefix(e, "config file") {
+				return &adminClient{http: &http.Client{Transport: failTransport{configError(e)}}}, false
+			}
+		}
+	}
 	sock := cfg.socketPath()
 	return &adminClient{http: &http.Client{
 		Timeout: 30 * time.Second, // the pairing wait holds a request for up to 20 s
@@ -192,6 +201,15 @@ func newAdminClient(env func(string) string, path string, stderr io.Writer) (*ad
 		}},
 	}}, true
 }
+
+// failTransport refuses every request: nothing is dialed when the configuration is unusable.
+type failTransport struct{ err configError }
+
+func (f failTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
+
+type configError string
+
+func (e configError) Error() string { return string(e) }
 
 // call sends one request and decodes the JSON answer; a non-2xx answer becomes an error with the server's message.
 func (c *adminClient) call(method, path string, in, out any) error {
@@ -212,6 +230,10 @@ func (c *adminClient) callCtx(ctx context.Context, method, path string, in, out 
 		req.Header.Set("Content-Type", "application/json")
 	}
 	resp, err := c.http.Do(req)
+	var ce configError
+	if errors.As(err, &ce) {
+		return ce
+	}
 	if err != nil {
 		return fmt.Errorf("cannot reach the running server (is it started, and is state_dir the same?): %v", err)
 	}

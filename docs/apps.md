@@ -240,9 +240,9 @@ remove that device and start again.
 In the app: scan the QR code **inside Knockie**, or paste the link, or type the server address and the code. Whatever comes from
 the camera or the clipboard is shown as "Pair with knock.example.com?" before anything is sent; read the name. Do not scan the
 code with the system camera or open the link from a chat: another app on the phone can register the `knockie://` scheme and
-read a link that is opened outside Knockie. It then creates a new P-256 key for that server in the phone's secure hardware (the
-Secure Enclave on an iPhone; the Android Keystore, in StrongBox when the phone has it), proves possession of the key with the
-pairing token, and signs every later request. Keys never leave the phone and are not backed up, so a restored or replaced phone
+read a link that is opened outside Knockie. Knockie creates a new P-256 key for that server in the Secure Enclave on an iPhone
+or the Android Keystore (StrongBox where available, possibly software-only). It proves possession of the key with the
+pairing token and signs every later request. Private keys are not backed up, so a restored or replaced phone
 must be paired again.
 
 Things to know:
@@ -259,11 +259,12 @@ Things to know:
   release builds of both apps speak https only, with plain ASCII host names (international names as `xn--...`).
 - **The name** given with `--name` wins over the name the phone sends; otherwise the phone's own name is used.
 - **The link is a bearer secret.** Whoever completes the pairing first gets a phone that can approve (unless you used
-  `--no-approve`), and the link travels to the API URL, so anyone who terminates TLS in front of the API can use it too. It is
-  good for ten minutes and one use; do not send it through a chat, mail or the clipboard. If the app says "code rejected" right
-  after you opened a link, somebody else has used it. The fingerprint check above is what tells you.
+  `--no-approve`), and the token travels to the API URL, so anyone who terminates TLS in front of the API can see it too. It is
+  good for ten minutes and one use; do not send it through a chat or mail. A rejected code may have expired or already been
+  used, including when the server registered your phone but the response was lost. Check Devices, remove any registration
+  you cannot verify and create a fresh pairing link.
 - `knockknockie devices` lists paired devices (id, name, platform, key fingerprint, may approve, pass hosts, push provider, last
-  seen) and `knockknockie devices remove <id>` unpairs one, **ends the sessions that device approved** and withdraws its approvals
+  seen) and `knockknockie devices remove <id>` unpairs one, **revokes that device's grants** and withdraws its approvals
   not yet collected; the id may be shortened to a unique prefix. The phone can also unpair itself
   from its device screen.
 - The limit is `max_devices` (default 20).
@@ -272,19 +273,25 @@ Things to know:
 
 - **First launch:** a short introduction (what the app is, pairing, notifications asked in context, Face ID), skipped for good once a server is paired; the pairing screen says what to do on the
   server ("open your console, Devices, Pair a phone") and shows the server's name and the fingerprint to compare. Empty states say what will happen when somebody knocks.
-- The main screen shows whoever is knocking as the hero: the app (its name, with the host), the code (large, and as the same dots the visitor
-  sees), the path, who is asking (address with the country flag, browser, system), **how many times this address knocked in the last day** and whether an approval for an earlier knock from **this address** still stands or ran out by itself (when the server tells it; an address can be shared by a network or a VPN, so it says nothing about the person), and a bar that empties with the time left.
+- **Access** shows the application, host and path. Compare the code and dot pattern with the visitor's screen before
+  approving. The bar shows the time left. Tap the browser and address row for details. An address can be shared by
+  a network or a VPN. An earlier approval from the same address does not identify the person asking now.
   Several waiting requests are compact rows. Below: who is let in now (end one, or end all).
-- **Attempts** is a sheet pulled up from the bottom (it rests showing a handle, a title and a count). **By default it lists only the attempts that were let in**; *Refused* and *All* are one tap away, and a search
+- In **Access**, open a browser session to name it, for example *Anna's laptop*. Edit or clear the name there.
+  It is local to this phone and pairing, not sent to the server. It identifies the session, not a person. A new session starts unnamed.
+- **History** is the second tab. **By default it lists only the attempts that were let in**; *Refused* and *All* are one tap away, and a search
   finds hosts, addresses, applications and who decided. Every row, and every session, opens a detail view with everything the server knows (times, host and path, address, country, client, who approved and for how long, the
   scope, the last request and the count of requests of a session; the last path is shown as the site sent it, so a site with secret tokens in its URLs shows them there, see [security.md](security.md)). Fields an older server does not send are simply absent.
 - The apps use the system's own look: system colours with the default blue as the accent (on Android Material 3 with dynamic colour where the phone has it), light and dark follow the phone, English and Polish.
-- **Let in** asks for Face ID, fingerprint or the device passcode first (the passcode is an accepted fallback; Android 9 and 10 also
-  accept weak biometrics), then for how long: 15 minutes, 1, 3, 8 or 24 hours, 3, 7, 14 or 30 days (as far as `min_session` and
-  `max_session` allow), and **for what**: *Only <app name>* (scope `app`: the application the request was for) or *Everything* (scope `all`:
-  every gated application under the cookie domain; a block rule still wins). **Choose "only this app" unless you mean the other**: the visitor
-  gets exactly what you chose, in one session that grows a grant per app if they later knock for another ([rules.md](rules.md#apps)). On Android the prompt, in the app and from a notification, names what you are approving: "Let in <host>?"
-  and "Code 47 · <address>". **Refuse** does not ask.
+- **Let in** uses the settings shown on screen, initially **one hour for this application**. You still authenticate
+  with Face ID, fingerprint or the device credential (Android 9 and 10 also accept weak biometrics). **Refuse** does not ask.
+- **The options button** shows the duration and scope. Choose 15 minutes, 1, 3, 8 or 24 hours, or 3, 7, 14 or 30 days.
+  The server raises or lowers the requested time to fit `min_session` and `max_session`, and the app tells you when the
+  time it gave differs from the one you chose. Keep *Only this application*
+  for the narrowest grant. By default this is one host, but [apps](rules.md#apps) can group hosts or paths, and any
+  live grant also opens [shared apps](rules.md#shared-apps). *Everything* covers every gated app under the cookie domain.
+  A `block` rule still wins. The choice is for this request unless you explicitly save it for future knocks on this
+  paired server. It does not change the notification buttons.
 - Check that the code in the app matches the dots on the visitor's screen before you let anyone in. That is the point of the
   code: it ties the request you see to the browser in front of the person who pressed.
 - A notification has two actions: **Let in** (one hour, this app only) and **Refuse**. Tapping it opens the request. On the iPhone **Let in**
@@ -298,8 +305,8 @@ Things to know:
   take five to seven), and the apps themselves read the state at most once per second (Android) or once per two seconds (iPhone), so
   a flood of refused attempts cannot use up the API's rate limit.
 - When the server answers `storage_error` (it could not write its state), the app says "The server could not save this. Try again." and
-  keeps the session, request or pairing as it was; a failed "End session" or "Unpair" is not done, and a retry works once the server's
-  disk does.
+  keeps the local session, request or pairing. Treat a failed "End session" or "Unpair" as incomplete and
+  [verify the server state after repairing storage](operations.md#revoking-and-when-it-fails).
 - Sessions list their grants (one per app, or "everything") under "Let in now"; you can end the whole session or one grant.
 - The device screen shows the key's fingerprint, the server, whether the phone may approve, and an unpair button.
 - The app talks only to the servers you paired it with. It has no key attestation and no certificate pinning; see

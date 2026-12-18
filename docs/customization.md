@@ -1,15 +1,17 @@
 # Customising the pages
 
-A stranger who reaches a protected host sees one of two pages, both rendered by the server with no script and a strict
+A stranger who reaches a protected host sees one of these pages, rendered by the server with a strict
 Content-Security-Policy:
 
-- the **landing page**: the logo and one line, which is also the button (it has focus, so Space or Enter or a click presses it);
+- the **landing page**: the logo and one line, which is also the button. Enter or a click on the line presses it.
+  Space presses it anywhere on the page, even after a click elsewhere took focus from the line. A small inline
+  script handles this. The policy admits only that script, by hash, and lets one press through;
 - the **refused page**: when the knock is **refused on the phone**, the waiting page (which refreshes every two seconds) is replaced by a quiet page: the same 18 dots in two squares light and fade at random, a few at any time, each on its own slow schedule (CSS only, no code shown, locked to the clock so a reload carries on), with the line `page_line_refused` beneath. It reloads itself every 12 seconds (a `<meta refresh>`, so that a refusal that is **taken back** shows the landing page again), and with reduced motion it shows a static, sparse pattern. It is shown while the browser's ticket lives (15 minutes); after that the landing page is back (the address stays blocked from asking for `deny_block`);
 - the **waiting page**: the logo breathing, then the line of text (the lines give way to the next every few seconds), and **beneath it** the code your phone
   shows, drawn as two small squares of dots (for each digit a 3 by 3 square of 6 px circles with 3 px gaps, as many lit as the digit; the squares are 14 px apart). The page reloads itself
   every two seconds; its animations are tied to the clock, so a reload does not restart them.
 
-**Motion on the gate pages.** Where the browser supports cross-document view transitions (`@view-transition`), the logo glides between the landing, waiting and refused pages while the rest crossfades. The press button answers at once (a slight shrink and the accent colour). With `prefers-reduced-motion` only the crossfade is kept. The pages still have no script and the Content-Security-Policy is unchanged (the base style's hash covers the new rules).
+**Motion on the gate pages.** Where the browser supports cross-document view transitions (`@view-transition`), the logo glides between the landing, waiting and refused pages while the rest crossfades. The press button answers at once (a slight shrink and the accent colour). With `prefers-reduced-motion` only the crossfade is kept. The base style's hash covers these rules. Only the landing page has a script, for the Space key.
 
 Out of the box it is a dark page with a neutral mark in English, set quietly: small (10 px) **upper-case, widely spaced monospace** text (`letter-spacing` .24em) in a
 muted grey, with 40 px between the logo and the text. The text is upper-cased by the page's style, so write your lines in ordinary case. The landing line is the page's button and has focus when the page opens; a focused line is

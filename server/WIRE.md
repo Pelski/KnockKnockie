@@ -62,6 +62,11 @@ Entry    { id, kind, host, path, ip, country, client, count, at,
 required (for a deny use `"app"`). Answer and errors as before: `{ request }`; 404 `unknown_request`, 409
 `already_decided`, 410 `expired`, 403 `not_approver` / `bad_signature`, 400 `bad_request` (also an unknown scope).
 
+The server holds the asked `ttlSeconds` of an approval to `min_session`..`max_session` (the signature still covers the
+asked value). An approval's answer therefore also carries `ttlSeconds`: the duration actually given, in seconds. It is
+absent for a deny and from servers that predate it; a client that sees a value different from the one it asked for may
+tell the person. The integration API's `POST /api/v1/decisions` answers the same.
+
 ### Taking back a refusal
 
 A refused request blocks its address from asking again (`deny_block`, 30 minutes by default) and the refused browser sees

@@ -90,6 +90,12 @@ nginx runs **one `auth_request` per location**, and a second one nested in an in
 [proxies/nginx.md](proxies/nginx.md)) and passes the request to an inner server on loopback, which asks the provider and proxies to the application.  The outcomes are: neither check passed shows the gate's page; only the
 gate passed shows the provider's redirect; both passed shows the app.
 
+**This example checks access, not identity.** It does not forward a verified username or groups to the app.
+Do not trust client-supplied identity headers. If your app uses header-based sign-in, explicitly strip those headers
+and set them only from the provider's authenticated response, following that provider's nginx instructions.
+Choose an unused loopback port for both hops below. The console example uses `8081`, which conflicts with the default
+API listener on the same host; this example uses `9081`.
+
 ```nginx
 server {
 	listen 443 ssl;
@@ -98,7 +104,7 @@ server {
 	location / {
 		auth_request /_kk_verify;
 		error_page 403 = @kk_page;
-		proxy_pass http://127.0.0.1:8081;          # the inner server, not the app
+		proxy_pass http://127.0.0.1:9081;          # the inner server, not the app
 		proxy_set_header Host $host;
 		proxy_set_header X-Forwarded-For $remote_addr;
 		proxy_set_header X-Forwarded-Proto $scheme;
@@ -106,7 +112,7 @@ server {
 	}
 }
 server {
-	listen 127.0.0.1:8081;
+	listen 127.0.0.1:9081;
 	location = /_sso {
 		internal;
 		proxy_pass http://authentik-server:9000/outpost.goauthentik.io/auth/nginx;

@@ -181,11 +181,18 @@ type store struct {
 
 	dirty  uint8
 	urgent uint8 // files to write before the current call returns
-	failed uint8 // files whose last write failed: a revocation is not acknowledged while any is
+	// Files with an urgent change that is not on disk yet: marked and waiting for a write (pending), being written now
+	// (inflight), or whose last write failed (pending again). A revocation is not acknowledged while any is.
+	pending  uint8
+	inflight uint8
 
-	removed     map[string]*device // devices removed in memory whose removal is not yet on disk (by id)
-	removedKeys map[string]bool    // the same for integration keys
-	degraded    []string           // what the server started without (damaged files that were set aside)
+	// What a revocation changed in memory whose files are not all on disk yet, kept so a retry is still the same
+	// request (answering storage_error, then success) and never "unknown": it is forgotten by settle.
+	removed     map[string]*device  // devices removed (by id)
+	removedKeys map[string]bool     // integration keys removed
+	ended       map[string]*session // sessions ended (by id)
+	endedGrants map[string]string   // grants ended ("session\x00app") and the challenge the ending was signed over
+	degraded    []string            // what the server started without (damaged files that were set aside)
 
 	historyPoked  time.Time // when the apps were last woken for a history-only change
 	historyQueued bool      // a history-only change is waiting for the next 5 s slot
@@ -199,6 +206,7 @@ func newStore(cfg *config, now func() time.Time, log *logger, dir string) *store
 		now: now, cfg: cfg, set: newSettingsStore(cfg, dir, log), log: log, dir: dir, hub: newHub(),
 		devices: map[string]*device{}, byKey: map[string]*device{}, reqs: map[string]*request{}, byTicket: map[string]*request{},
 		byIP: map[string]*request{}, sessions: map[string]*session{}, byToken: map[string]*session{}, attempts: map[string]*attempt{}, keys: map[string]*apiKey{}, hooks: map[string]*hookRec{}, removedKeys: map[string]bool{},
+		ended: map[string]*session{}, endedGrants: map[string]string{},
 		pairings: map[string]*pairing{}, removed: map[string]*device{}, ipTimes: map[string][]time.Time{}, denied: map[string]*denyBlock{},
 	}
 }
@@ -232,8 +240,9 @@ func (s *store) unlock() {
 func (s *store) mutate(f func()) error {
 	s.mu.Lock()
 	f()
-	// what an earlier write could not save is retried now, and fails this call too until the disk works again
-	urgent := s.urgent | s.failed&(fDevices|fSessions|fRequests|fKeys)
+	// what an earlier write could not save (or has not finished saving) is written now, and fails this call too until
+	// the disk works again
+	urgent := s.urgent | (s.pending|s.inflight)&revocationFiles
 	s.urgent = 0
 	s.mu.Unlock()
 	if urgent != 0 {
@@ -247,8 +256,24 @@ func (s *store) mark(file uint8, urgent bool) {
 	s.dirty |= file
 	if urgent {
 		s.urgent |= file
+		s.pending |= file
 	}
 	s.hub.poke()
+}
+
+// revocationFiles are the files a revocation touches: devices, sessions, requests (withdrawn approvals), keys.
+const revocationFiles = fDevices | fSessions | fRequests | fKeys
+
+// settle forgets the pending revocations once none of their files is waiting for the disk; the caller holds s.mu. A
+// change marked urgent after a write began keeps its file pending, so nothing is forgotten early.
+func (s *store) settle() {
+	if (s.pending|s.inflight)&revocationFiles != 0 {
+		return
+	}
+	clear(s.removed)
+	clear(s.removedKeys)
+	clear(s.ended)
+	clear(s.endedGrants)
 }
 
 func iso(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05Z") }
@@ -604,6 +629,7 @@ func (s *store) endSession(sess *session, reason string) {
 	delete(s.byToken, sess.TokenHash)
 	s.mark(fSessions, true)
 	if reason != "expired" {
+		s.ended[sess.ID] = sess
 		for _, g := range sess.Grants {
 			s.markRevoked(g.RequestID)
 		}
@@ -828,14 +854,19 @@ const errStorage = "storage_error"
 func (s *store) endOne(a actor, sessionID, sig string) string {
 	code := ""
 	err := s.mutate(func() {
-		sess := s.sessions[sessionID]
+		sess, waiting := s.sessions[sessionID], false
+		if sess == nil { // ended earlier but not yet durable: a retry is still the same request
+			sess = s.ended[sessionID]
+			waiting = sess != nil
+		}
 		switch {
 		case !s.actorOK(a):
 			code = errNotApprover
-		case sess == nil || !sess.live(s.now()):
+		case sess == nil || !waiting && !sess.live(s.now()):
 			code = errUnknownSession
 		case !a.verifies(endMessage(sessionID, sess.Challenge), sig):
 			code = errBadSignature
+		case waiting: // already ended in memory; this call answers once the write succeeds
 		default:
 			s.endSession(sess, "ended")
 		}
@@ -853,9 +884,28 @@ func (s *store) endGrant(a actor, sessionID, appID, sig string) string {
 	err := s.mutate(func() {
 		sess := s.sessions[sessionID]
 		now := s.now()
+		// ended earlier but not yet durable: a retry is still the same request (the grant's own ending signed over
+		// the challenge it replaced; a session ended whole is still known with its grants)
+		oldChallenge, grantWaiting := s.endedGrants[sessionID+"\x00"+appID]
+		sessionWaiting := false
+		if sess == nil && !grantWaiting {
+			if sess = s.ended[sessionID]; sess != nil {
+				for _, g := range sess.Grants {
+					sessionWaiting = sessionWaiting || g.App == appID
+				}
+			}
+		}
 		switch {
 		case !s.actorOK(a):
 			code = errNotApprover
+		case grantWaiting:
+			if !a.verifies(endGrantMessage(sessionID, oldChallenge, appID), sig) {
+				code = errBadSignature
+			}
+		case sessionWaiting:
+			if !a.verifies(endGrantMessage(sessionID, sess.Challenge, appID), sig) {
+				code = errBadSignature
+			}
 		case sess == nil || !sess.live(now):
 			code = errUnknownSession
 		case !a.verifies(endGrantMessage(sessionID, sess.Challenge, appID), sig):
@@ -879,6 +929,7 @@ func (s *store) endGrant(a actor, sessionID, appID, sig string) string {
 			default:
 				sess.Grants = kept
 				sess.ExpiresAt = sess.latest()
+				s.endedGrants[sessionID+"\x00"+appID] = sess.Challenge
 				sess.Challenge = randChallenge()
 				s.mark(fSessions, true)
 				s.log.log("grant_ended", "session", sess.ID, "app", appID)
@@ -907,8 +958,16 @@ func (s *store) endAll(a actor, ts int64, sig string) string {
 				code = errBadSignature
 				return
 			}
-			if skew := s.now().Sub(time.Unix(ts, 0)); skew > endAllSkew || skew < -endAllSkew || ts <= d.EndAllAt {
+			skew := s.now().Sub(time.Unix(ts, 0))
+			if skew > endAllSkew || skew < -endAllSkew {
 				code = errStale
+				return
+			}
+			if ts <= d.EndAllAt {
+				// the very same ending again while it is not durable: it is in memory, this call answers once it is on disk
+				if ts != d.EndAllAt || (s.pending|s.inflight)&revocationFiles == 0 {
+					code = errStale
+				}
 				return
 			}
 			d.EndAllAt = ts
@@ -1328,31 +1387,38 @@ func (s *store) sessionList() []session {
 	return out
 }
 
-// adminEnd ends one session by id (or id prefix) from the CLI.
+// adminEnd ends one session by id (or id prefix) from the CLI. A session ended earlier whose ending is not yet on disk
+// still answers: the retry is the same request.
 func (s *store) adminEnd(id string) (ended string, ok bool, err error) {
 	err = s.mutate(func() {
 		var hit *session
-		for _, x := range s.sessions {
-			if x.ID == id || len(id) >= 8 && strings.HasPrefix(x.ID, id) {
-				if hit != nil {
-					return // ambiguous prefix
+		waiting := false
+		for _, m := range []map[string]*session{s.sessions, s.ended} {
+			for _, x := range m {
+				if x.ID == id || len(id) >= 8 && strings.HasPrefix(x.ID, id) {
+					if hit != nil && hit != x {
+						return // ambiguous prefix
+					}
+					hit, waiting = x, s.sessions[x.ID] == nil
 				}
-				hit = x
 			}
 		}
 		if hit == nil {
 			return
 		}
-		s.endSession(hit, "ended by admin")
+		if !waiting {
+			s.endSession(hit, "ended by admin")
+		}
 		ended, ok = hit.ID, true
 	})
 	return
 }
 
-// adminEndAll ends everything from the CLI; returns the number of sessions that were open.
+// adminEndAll ends everything from the CLI; returns the number of sessions that were open (counting those whose
+// ending is still waiting for the disk).
 func (s *store) adminEndAll() (n int, err error) {
 	err = s.mutate(func() {
-		n = len(s.sessions)
+		n = len(s.sessions) + len(s.ended)
 		s.endEverything("ended by admin")
 	})
 	return
@@ -1378,15 +1444,18 @@ func (s *store) resolveDevice(id string) (string, bool) {
 		return id, true
 	}
 	var hit string
-	for _, d := range s.devices {
-		if d.ID == id {
-			return d.ID, true
-		}
-		if len(id) >= 4 && strings.HasPrefix(d.ID, id) {
-			if hit != "" {
-				return "", false
+	// a device removed but not yet durable still answers to its prefix: the retry is the same request
+	for _, m := range []map[string]*device{s.devices, s.removed} {
+		for _, d := range m {
+			if d.ID == id {
+				return d.ID, true
 			}
-			hit = d.ID
+			if len(id) >= 4 && strings.HasPrefix(d.ID, id) {
+				if hit != "" && hit != d.ID {
+					return "", false
+				}
+				hit = d.ID
+			}
 		}
 	}
 	return hit, hit != ""

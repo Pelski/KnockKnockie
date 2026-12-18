@@ -537,6 +537,9 @@ async function loadSettings(poll) {
   return W;
 }
 // commit saves the document as it is. On failure the server's version is loaded again so the screen never lies.
+// A failed save is redrawn over by the caller, so its error is carried to the next view that has a message box.
+let carriedFail = null;
+function showCarried(box) { if (carriedFail) { const e = carriedFail; carriedFail = null; fail(box, e); } }
 async function commit(box, okText) {
   try {
     const r = await api('PUT', '/api/v1/settings', { etag: W.etag, settings: W.doc });
@@ -547,6 +550,8 @@ async function commit(box, okText) {
   } catch (e) {
     fail(box, e);
     try { await loadSettings(); } catch (e2) { /* shown above */ }
+    carriedFail = e;
+    setTimeout(() => { if (carriedFail === e) carriedFail = null; }, 0);
     return false;
   }
 }
@@ -1106,6 +1111,10 @@ function confirmRule(rule) {
   if (!risky.length) return true;
   return confirm('This lets everyone who reaches the gate from ' + risky.map((x) => x[0] + ' (' + x[1] + ')').join(', ') + ' in to EVERY site behind it, without asking. Continue?');
 }
+// confirmDefault asks before "everything else" is set to Always: every request no rule matches would be let in.
+function confirmDefault(action) {
+  return action !== 'allow' || confirm('This lets EVERYONE in to anything no rule matches, from anywhere, without asking. Continue?');
+}
 function newRule(action, patterns, fr, name) {
   const r = { id: 'r-' + rand(6), match: patterns, action };
   if (fr && fr.length) r.from = fr;
@@ -1130,6 +1139,7 @@ async function rules() {
 function rulesView(redraw) {
   const dis = isFixed('rules');
   const box = h('div', { class: 'msgs' });
+  showCarried(box);
   const reason = simpleReason(W.doc);
   const dflt = W.doc.defaultAction;
   const colEls = {};
@@ -1144,15 +1154,13 @@ function rulesView(redraw) {
   };
   const movePattern = async (rule, p, action) => {
     if (rule.action === action) return;
-    let moved;
     if (rule.match.length > 1) {
+      const moved = newRule(action, [p], rule.from, rule.name);
+      if (!confirmRule(moved)) return;
       rule.match = rule.match.filter((x) => x !== p);
-      moved = newRule(action, [p], rule.from, rule.name);
-      if (!confirmRule(moved)) { redraw(); return; }
       W.doc.rules.push(moved);
     } else {
-      moved = { ...rule, action };
-      if (!confirmRule(moved)) { redraw(); return; }
+      if (!confirmRule({ ...rule, action })) return;
       rule.action = action;
     }
     await save('Moved to ' + LANE_OF[action].title + '.');
@@ -1202,6 +1210,7 @@ function rulesView(redraw) {
     const [kind, id, p] = (ev.dataTransfer.getData('text/plain') || '').split('|');
     if (kind === 'default') {
       if (isFixed('defaultAction') || W.doc.defaultAction === lane.action) return;
+      if (!confirmDefault(lane.action)) return;
       W.doc.defaultAction = lane.action;
       await save('Everything else now goes to ' + lane.title + '.');
     } else if (kind === 'rule') {
@@ -1291,6 +1300,8 @@ function advanced(redrawAll, forced) {
   const list = h('div', { class: 'card flush' });
   // Advanced edits a copy: nothing here reaches the lanes, or the server, until its own Save.
   const draft = { rules: JSON.parse(JSON.stringify(W.doc.rules)), defaultAction: W.doc.defaultAction, blockStatus: W.doc.blockStatus };
+  // the draft stays bound to the version it was copied from: only an explicit Reload adopts a newer one
+  const base = { etag: W.etag, doc: W.doc };
   const redraw = () => {
     fill(list);
     draft.rules.forEach((r, i) => {
@@ -1320,9 +1331,19 @@ function advanced(redrawAll, forced) {
         btn('Save rules', { kind: 'primary' }, async () => {
           const before = new Map(W.doc.rules.map((r) => [r.id, JSON.stringify(r)]));
           for (const r of draft.rules) { if (before.get(r.id) !== JSON.stringify(r) && !confirmRule(r)) return; }
-          W.doc.rules = draft.rules; W.doc.defaultAction = draft.defaultAction; W.doc.blockStatus = draft.blockStatus;
-          await commit(msg, 'Rules saved.');
-          redrawAll();
+          if (draft.defaultAction !== W.doc.defaultAction && !confirmDefault(draft.defaultAction)) return;
+          try {
+            const r = await api('PUT', '/api/v1/settings', { etag: base.etag, settings: { ...base.doc, rules: draft.rules, defaultAction: draft.defaultAction, blockStatus: draft.blockStatus } });
+            W = { etag: r.etag, doc: r.settings, fixed: r.fixed };
+            toast('Rules saved.');
+            redrawAll();
+          } catch (e) {
+            // the draft stays on screen, still bound to the old version, so a retry cannot overwrite the other change
+            if (e.message === 'etag_mismatch') {
+              fill(msg, h('div', { class: 'msg err', role: 'alert' }, icon('xcircle'), h('div', null, 'Settings changed elsewhere. Your edits are not saved.'),
+                btn('Reload', { kind: 'quiet' }, async () => { try { await loadSettings(); } catch (e2) { fail(msg, e2); return; } redrawAll(); })));
+            } else fail(msg, e);
+          }
         }))));
 }
 
@@ -1345,6 +1366,7 @@ const SHARED_HINT = 'A browser that is let in anywhere is let in here too: for a
 function appsView(draw) {
   const dis = isFixed('apps');
   const box = h('div', { class: 'msgs' });
+  showCarried(box);
   const host = h('input', { type: 'text', placeholder: 'host or host/path: photos.example.com', 'aria-label': 'Host or host/path', autocomplete: 'off', spellcheck: 'false' });
   const name = h('input', { type: 'text', placeholder: 'name: Photos', 'aria-label': 'Name', autocomplete: 'off', maxlength: '80' });
   const hostField = field(null, host); const nameField = field(null, name);
@@ -2022,7 +2044,9 @@ async function setupGuide() {
       hostF.invalid('');
       const ps = words(hostIn.value).map(asPattern);
       if (!ps.length || ps.some((x) => !x)) { hostF.invalid('Type hosts or host/path.'); return; }
-      W.doc.rules = sortRules(W.doc.rules.concat([...new Set(ps)].map((x) => newRule('allow', [x], []))));
+      const made = [...new Set(ps)].map((x) => newRule('allow', [x], []));
+      if (!made.every(confirmRule)) return;
+      W.doc.rules = sortRules(W.doc.rules.concat(made));
       await commit(box, 'Added.');
       await refresh();
     };

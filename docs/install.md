@@ -78,6 +78,9 @@ The link is valid for 30 minutes, works once, and stops working the moment any a
 command line below (a later start prints only the hint `knockknockie keys create …`). `setup_link: false` turns the link off altogether, and the gate then never opens the setup page. It is only a link: whoever sees the
 standard error of the first start can use it within that window, so do not paste logs into a public place before you have used it ([security.md](security.md)).
 
+If startup failed after creating `settings.json`, or creating the first key failed during setup, the link may be unavailable
+even if you never received a key. Fix the startup or storage error, then use the CLI. Do not delete the state directory.
+
 **First run, on the command line** (the alternative, and what you use when there is no console host yet):
 
 ```sh
@@ -135,11 +138,11 @@ echo 'KK_IMAGE=knockknockie' >> deploy/caddy/.env
 ```
 
 The build runs `go vet` and `go test` inside the build, so it fails if the tests fail. The result is a static binary on
-an empty image plus the CA certificates (push providers need them), running as user `65532`, listening on 8080 and 8081
+an empty image plus the CA certificates (push providers need them), running as user `65532`, listening on 8080 (gate), 8081 (API) and 8082 (console)
 with `/data` as the state volume. At start the server makes its state directory private (mode 0700, logged as `state_dir_tightened`); it refuses to start if
 the directory is not owned by its user, or is open to others and already holds state files (see [operations.md](operations.md)). The
-image sets `KNOCKKNOCKIE_LISTEN=:8080` and `KNOCKKNOCKIE_API_LISTEN=:8081` in its **environment, which wins over a config file**: a
-`listen` in your file does not apply in the container; to bind elsewhere set those variables.
+image sets `KNOCKKNOCKIE_LISTEN=:8080`, `KNOCKKNOCKIE_API_LISTEN=:8081` and `KNOCKKNOCKIE_ADMIN_LISTEN=:8082`
+in its **environment, which wins over a config file**. To bind elsewhere set those variables. Do not publish these ports directly.
 
 If you mount a host directory instead of the named volume, it must be writable by user `65532`:
 

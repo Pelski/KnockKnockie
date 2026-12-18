@@ -33,7 +33,8 @@ owner, and reports from automated scanners without an exploitable issue.
 
 ## Supported versions
 
-Only the latest stable release receives security fixes.
+KnockKnockie is in early access. Report issues against the latest release or `main` and include the exact tag or commit.
+There are no maintained backport branches.
 
 ## Hardening
 

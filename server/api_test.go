@@ -595,6 +595,43 @@ func TestDecisionStatuses(t *testing.T) {
 	}
 }
 
+// An approval answers with the duration actually given: the asked one held to min_session..max_session. A deny gives none.
+func TestDecisionAnswersEffectiveTTL(t *testing.T) {
+	e := newEnv(t)
+	lim := e.cfg.Limits
+	minS, maxS := int64(lim.MinSession/time.Second), int64(lim.MaxSession/time.Second)
+	decide := func(ip, decision string, ttl int64) map[string]any {
+		r := e.browser(ip).knock("/")
+		var out map[string]any
+		if c := e.call("POST", "/v1/decisions", map[string]any{"requestId": r.ID, "decision": decision, "ttlSeconds": ttl, "scope": "app",
+			"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, "app", r.AppID, r.Host, r.IP, r.Code))}, &out); c != 200 {
+			t.Fatalf("%s %d: %d", decision, ttl, c)
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		ip        string
+		asked, in int64
+	}{
+		{"198.51.100.1", 1, minS},
+		{"198.51.100.2", minS - 1, minS},
+		{"198.51.100.3", 3600, 3600},
+		{"198.51.100.4", maxS + 1, maxS},
+		{"198.51.100.5", 366 * 24 * 3600, maxS},
+	} {
+		out := decide(tc.ip, "approve", tc.asked)
+		if got, ok := out["ttlSeconds"].(float64); !ok || int64(got) != tc.in {
+			t.Errorf("asked %d: ttlSeconds %v, want %d", tc.asked, out["ttlSeconds"], tc.in)
+		}
+		if rq, _ := out["request"].(map[string]any); rq["state"] != "approved" {
+			t.Errorf("asked %d: request %v", tc.asked, out["request"])
+		}
+	}
+	if out := decide("198.51.100.6", "deny", 0); out["ttlSeconds"] != nil {
+		t.Errorf("a deny gives no duration: %v", out["ttlSeconds"])
+	}
+}
+
 func TestOnlyApproversDecide(t *testing.T) {
 	e := newEnv(t)
 	reader := randomSigner(t)

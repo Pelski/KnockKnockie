@@ -152,13 +152,14 @@ very faint wash of the logo's blue from the top-leading corner.
   bottom and a quiet **Cancel**. The same sheet shows the progress, then turns into the success (the server's name and
   the key fingerprint to compare, **Done**), or shows what went wrong with **Try again**. It cannot be dismissed while
   pairing is under way.
-* **Home**: one top app bar row with the server's name (tap it to switch or add one) and the settings button on the
+* **Access**: one top app bar row with the server's name (tap it to switch or add one) and the settings button on the
   same row. Whoever is knocking is the hero (code, application, host and path, address, country, client, how often this
   address tried, "let in before"), several knocks are cards, and the browsers that are let in are list items. Pull to
   refresh. When nobody is knocking, the door ajar with its two eyes (drawn natively; the eyes blink and glance, the
   door breathes, all off when the phone has animations turned off) says so, with the time of the last knock and how
   many browsers are in when the server tells.
-* **Attempts**: the history is a bottom sheet that rests at a peek (handle, title, count) and is pulled up. It lists
+* **Session names**: open an active session in **Access** to give it a name, change it or clear it. The name is only on this phone, not sent to the server.
+* **History**: switch to the second tab. It lists
   only what was **let in** by default; chips switch to **Refused** or **All**, and a field searches host, application,
   address, country, client and who decided. Rows open a detail screen.
 * **Details** for a knock, a browser that is let in and an attempt show everything the server knows as labelled rows;
@@ -183,8 +184,10 @@ very faint wash of the logo's blue from the top-leading corner.
 Every request belongs to an *application* (the server's rules group hosts and paths into applications; one that matches
 none is named like its host). The hero and the rows show the application's name above the host.
 
-**Let in** opens a sheet with two choices: the scope, **Only <application>** (the default) or **Everything** (every
-application behind the gate; the sheet says so in the warning colour), and then the duration (15 minutes to 30 days).
+**Let in** uses the displayed duration and scope after device authentication. Each pairing starts at **one hour for
+this application**. Tap the options row above the buttons to choose the scope (**Only this application** or **Everything**
+behind the gate) and duration (15 minutes to 30 days) for this request. Save the choice as the new default only if
+you want to use it for later knocks on this server.
 Both are part of what the phone signs (`kk-decision-v1` carries the scope and the request's application id), so the
 server can check them, and the biometric prompt repeats host, code, address, application and scope.
 
@@ -308,7 +311,7 @@ build. The checked-in `gradle-wrapper.jar` is the one Gradle 9.9.4 publishes
 Compose previews exist for every state of every screen (`app/src/main/kotlin/media/togi/knockknockie/ui/Previews.kt`):
 the home screen as a whole, loading, failed, nobody, nobody waiting, one knock (also of a named application), several, focused, the scope and duration
 choice (only this application, everything, a long application name), sessions with several grants, deciding, failed decision, settled, expired,
-offline, viewer-only, sessions, the attempts sheet (let in, refused, all, search, empty), the detail screens, the introduction page by page, the device
+offline, viewer-only, sessions, the History tab (let in, refused, all, search, empty), the detail screens, the introduction page by page, the device
 screen, pairing and its success, in light, dark and Polish at a large font scale. Open the
 file in Android Studio.
 

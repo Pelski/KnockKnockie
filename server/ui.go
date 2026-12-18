@@ -673,7 +673,7 @@ func (u *ui) showPreview(w http.ResponseWriter, r *http.Request, rest string) {
 		apiErr(w, http.StatusNotFound, "not_found")
 		return
 	}
-	d := pageData{Host: "stats.example.com", Action: "#"}
+	d := pageData{Host: "stats.example.com", Action: "#", Preview: true}
 	switch state {
 	case "waiting":
 		d = pageData{Host: "stats.example.com", Code: "47", ReqID: "00000000-0000-4000-8000-000000000000"}

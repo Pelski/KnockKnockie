@@ -19,9 +19,9 @@ A `block` rule refuses regardless of passes and sessions. Everything else gets a
 
 **Not protected.**
 
-- **What happens after approval.** A session lets a browser through to *every* gated host under the cookie domain, for any path, until
-  it expires (15 minutes to 30 days, your choice at approval) or you end it. There are no users, roles, or per-site or per-path rules.
-  KnockKnockie is a door, not an identity system. Keep authentication inside your applications.
+- **What happens after approval.** A grant lets a browser reach one app or, if you choose *Everything*, all gated apps
+  under the cookie domain. A `block` rule still wins. Host and path rules control passage through the proxy, not what a
+  person may do inside an application. Keep authentication and authorization inside each application.
 - **Your application's own vulnerabilities.** An approved visitor can attack it; an attacker with a pass can too.
 - **Anything that does not go through the proxy.** A direct route to the application (an open port, another hostname, an internal
   network service) bypasses the gate completely.
@@ -43,7 +43,8 @@ helps with.
 
 1. **An approval covers an app, or everything: you choose, and "everything" opens every gated host under the cookie domain.** Each approval carries a
    scope. *Only this app* adds a grant for that one app to the browser's session; the same browser knocking for another app needs another
-   approval. *Everything* is a grant for every gated app of the cookie domain (a block rule still wins). An app is whatever your `apps` list says
+   approval, except that any live grant also opens [shared apps](sign-in.md#the-fix-the-sign-in-host-is-a-shared-app).
+   *Everything* is a grant for every gated app of the cookie domain (a block rule still wins). An app is whatever your `apps` list says
    it is, otherwise the host: **by default every host is its own app and the app is as wide as the host**, so "only this app" is still every path of that
    host, and a path-based app ([rules.md](rules.md#apps)) is only as precise as your patterns. Take "everything" deliberately; if two of your hosts need
    different audiences, a different cookie domain and a separate gate is the strongest separation.
@@ -54,8 +55,8 @@ helps with.
    they get), and any ungated sibling subdomain. A compromised or careless application on any of them can read and replay it
    against every host (and app) its grants cover. Choose a cookie domain that contains only things you trust.
 4. **Ending is only as good as the disk.** `devices remove` and `sessions end` answer success only after the state is written; if the
-   write fails they say so ([operations.md](operations.md)). While a write fails, approvals still work *in memory* and vanish on a restart;
-   only revocations report the error. A **restored backup brings back sessions you ended and devices you removed**
+   write fails they say so ([operations.md](operations.md#revoking-and-when-it-fails)). Approvals may still work in memory
+   during a write failure. Do not rely on the state surviving a restart. A **restored backup brings back sessions you ended and devices you removed**
    since it was taken: end them again.
 
 ### What the proxy tells the gate
@@ -123,8 +124,9 @@ helps with.
     address, the country, the code, the client label ("Safari, iPhone") and the server URL. Holders of the APNs key or the FCM service
     account can raise notifications on phones whose token they know. Lock-screen previews show host, code, address and browser to
     whoever looks at a locked phone; turn previews off if that matters.
-20. **A lost phone cannot be wiped remotely.** Run `knockknockie devices remove <id>`: it also ends the sessions that device approved
-    and withdraws its approvals not yet collected. Add `knockknockie sessions end --all` if you doubt others.
+20. **A lost phone cannot be wiped remotely.** Run `knockknockie devices remove <id>`: it revokes that device's grants
+    and withdraws its approvals not yet collected. Other grants in the same session can remain. Run `knockknockie sessions end --all`
+    if in doubt. After a storage error, check the device list **and** outstanding access before putting the gate back online.
 21. **Debug builds** (the first build command in the Android README) are debuggable and allow cleartext. Carry a release build.
 
 ### Passes
@@ -234,7 +236,8 @@ refused a request. `403 Forbidden` says "you may not" without touching credentia
 
 The refusals also carry `Cache-Control: no-store`, `X-Robots-Tag: noindex, nofollow`, `Referrer-Policy: no-referrer`,
 `X-Content-Type-Options: nosniff` and `X-Frame-Options: DENY`; the pages have a Content-Security-Policy that allows only their own
-inline style (by hash) and `data:` images, and no script.
+inline style (by hash) and `data:` images. The landing page also runs one fixed inline script for the Space key, admitted by
+its hash. The waiting and refused pages have no script.
 
 ## What you trust
 
@@ -261,8 +264,9 @@ The gate believes what the proxy tells it about the request: the method, the hos
 
 The server holds, in its state directory (mode 0700, files 0600): the paired devices' **public** keys, the hash of each session
 token and of each API key secret, the settings, the history, the **signing secrets of the webhooks in clear** (it must sign with them), and `ticket.key`, which signs
-the page tickets. It holds your push credentials (also those set in the console, in `push.json`) and proxy secret in its
-environment. It does not hold a private key that can approve.
+the page tickets. Push credentials uploaded in the console are stored in clear in `push.json` in the same directory.
+The proxy secret and any push credentials supplied at startup come from configuration, environment variables or secret files.
+The server does not hold the phones' private keys.
 
 A **compromised server** can let anyone in (it is the thing that decides), can read the history and the visitors' addresses, and can
 send pushes with your APNs/FCM credentials. It cannot make a *phone* believe an approval it did not make, and it cannot approve in
@@ -270,8 +274,8 @@ the name of a device (the decision's signature covers the request id, the host, 
 the signed message from its own record). Rotate the proxy secret, the push credentials and the pass hosts' devices after such an
 incident, and pair again.
 
-Corrupt state files are set aside as `*.corrupt-<unix time>` and the server starts empty; a damaged `devices.json` also drops the sessions
-and the phones must be paired again.
+Recovery depends on the [state file](operations.md#the-state-directory). A damaged `devices.json` drops the sessions
+and the phones must be paired again. Damaged `push.json` or, by default, invalid `settings.json` prevents startup.
 
 ### The phone
 

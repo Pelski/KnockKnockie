@@ -32,7 +32,7 @@ cd ios/Packages/KnockieKit
 swift build && swift test
 ```
 
-Drive the app on a simulator the way a person would (the attempts sheet between its heights, a row and back, search with the keyboard, the "Let in" choice, the
+Drive the app on a simulator the way a person would (switching tabs, naming a session, search with the keyboard, the "Let in" options, the
 confirmations); it uses demo mode, so it needs no server:
 
 ```sh
@@ -88,36 +88,38 @@ On the server run `knockknockie pair`. It prints a QR code, a `knockie://pair?u=
 - **type** the server address and the short code.
 
 The app makes a new P-256 key for that server (in the Secure Enclave on a device; a software key in the keychain on the simulator, which has no
-Enclave), proves it holds it with the token, and from then on signs every request. Several servers can be paired; each has its own key. The device screen
-(the key icon) shows the key's fingerprint, what the server allows this phone to do, and unpairs it.
+Enclave), proves it holds it with the token, and from then on signs every request. Several servers can be paired; each has its own key. The **Settings**
+tab shows the key's fingerprint and what the server allows this phone to do. It also pairs another server and unpairs this one.
 
 ## Using it
 
 - **First launch:** three short pages (what Knockie is, why it asks for notifications, why it asks for Face ID), each skippable, then the pairing screen with what to do on the server
   ("open your console, Devices, Pair a phone, scan"). After pairing you see the server's name and the key's fingerprint to compare with the console.
-- **Home:** whoever is knocking now fills the screen: application (with its id when that says more than its name), host and path, the code (large, and as dots), address and
+- **Access:** whoever is knocking now fills the screen: application (with its id when that says more than its name), host and path, the code (large, and as dots), address and
   country, browser, how often that address knocked today and whether it was let in before (when the server says), the time left, and two answers. Several knocks are rows: tap
   for details, swipe to answer, hold for more. Below: the browsers that are in now, each with its grants and when they end; tap for everything the server knows, swipe to end.
-- **Attempts:** the history is a sheet at the bottom of the screen. At rest it shows a handle, its title and a count; pull it up for the list. By default it lists only the
+- **Session names:** open an active session in **Access** to give it a name, change it or clear it. The name is only on this phone, not sent to the server.
+- **History:** switch to the second tab. By default the list shows only the
   browsers that were let in; *Refused* and *All* are one tap away, and the search finds hosts, addresses, applications, countries, browsers and who decided. Every row opens
   its details.
-- **Letting in** needs Face ID or the passcode first. *Let in* opens a short sheet that keeps the application, host and code in front of you and asks two things: how far the approval
-  goes (**only this application**, the default, or **everything** behind the gate) and for how long (15 minutes to 30 days). The notification's *Let in* action (the phone must be
-  unlocked) lets in for one hour, for this application only, and *Refuse* refuses; both answer without opening the app.
+- **Let In** uses the displayed settings after Face ID or the passcode. Each pairing starts at **one hour for this application**.
+  Tap the row with the duration and scope above the buttons to change them for this request (15 minutes to 30 days).
+  Save the choice as the new default only if you want to use it for later knocks on this server. **Everything** covers
+  all gated applications, not just this host. The notification action stays at one hour for this application only.
 - **Look:** system components and system colours only; the accent is the system blue, and light and dark mode both follow the phone. English and Polish.
 
 ## Taking back a refusal
 
-A refusal blocks the refused address from asking again for a while. Right after refusing, an **Undo** banner rests above the attempts sheet for a few seconds. Later the refusal is listed under **Refused, still blocked** on the home screen and in the attempts (swipe, or open it) with **Let Them Ask Again**. Both send `kk-undo-v1` over the refused request's challenge (`POST /v1/undo`); nothing is let in, so no Face ID is asked.
+A refusal blocks the refused address from asking again for a while. Right after refusing, an **Undo** banner appears for a few seconds. Later the refusal is listed under **Refused, still blocked** in **Access** and in **History** (swipe, or open it) with **Let Them Ask Again**. Both send `kk-undo-v1` over the refused request's challenge (`POST /v1/undo`); nothing is let in, so no Face ID is asked.
 
 ## App icon
 
-The device screen (the key button) has an **App Icon** list: *Automatic* (the default; the primary icon, which iOS shows in its light or dark version by the system appearance) and six that stay as they are: Light, Dark, Blue, Graphite, Indigo and Orange. They are alternate icon sets in `Assets.xcassets` (`AppIcon-<Name>`; `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` puts them into the app) and the icon changes only when a row is tapped. The coloured ones are the logo's geometry with other colours; their vector sources are in `Design/AppIconVariants`.
+The **Settings** tab has an **App Icon** list: *Automatic* (the default; the primary icon, which iOS shows in its light or dark version by the system appearance) and six that stay as they are: Light, Dark, Blue, Graphite, Indigo and Orange. They are alternate icon sets in `Assets.xcassets` (`AppIcon-<Name>`; `ASSETCATALOG_COMPILER_INCLUDE_ALL_APPICON_ASSETS` puts them into the app) and the icon changes only when a row is tapped. The coloured ones are the logo's geometry with other colours; their vector sources are in `Design/AppIconVariants`.
 
 ## Demo mode
 
 In **debug builds only** (a release build ignores the argument), launch with `-KnockieDemo <scenario>` to see every state with an in-memory key and a fake server, with no network and no keychain:
-`onboarding` (with `-KnockiePage 0|1|2`), `pairing`, `paired`, `one`, `several`, `sessions`, `empty`, `offline`, `device`, `scope` (the choice of scope and duration open), `attempts`, `attemptsAll`, `attemptsEmpty`, `knockDetail`, `sessionDetail`, `entryDetail`, `servers`, `watcher`. In Xcode: *Edit Scheme, Run, Arguments*. From the command line:
+`onboarding` (with `-KnockiePage 0|1|2`), `pairing`, `paired`, `one`, `several`, `sessions`, `empty`, `offline`, `device`, `scope` (a named application), `attempts`, `attemptsAll`, `attemptsEmpty`, `knockDetail`, `sessionDetail`, `entryDetail`, `servers`, `watcher`. In Xcode: *Edit Scheme, Run, Arguments*. From the command line:
 
 ```sh
 xcrun simctl launch booted media.togi.knockknockie -KnockieDemo several
@@ -142,7 +144,7 @@ What the app does, and what you have to know to use it safely.
   key: on a jailbroken phone anything can sign.
 - **Pairing is a bearer secret.** The pairing link, QR code and short code are valid for ten minutes and let whoever uses them first enrol a key as an
   approver. Another app can claim the `knockie://` scheme and see a link that is opened outside Knockie. So: scan the QR code *inside Knockie*; do not send the
-  link through chats, mail or the clipboard; if the app says "code rejected" right after you opened a link, somebody else has used it; after every pairing
+  link through chats, mail or the clipboard. If the code is rejected, check Devices for an unexpected registration. After every pairing
   compare the fingerprint on the device screen with the one `knockknockie devices` prints for the new device. Whatever comes from the camera or the clipboard
   is shown as "Pair with <server>?" before anything is sent; look at the name.
 - **Addresses.** Only `https` servers, with plain ASCII host names (write international names as `xn--…`). Plain `http` to the loopback is accepted in debug

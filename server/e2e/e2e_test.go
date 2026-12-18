@@ -706,8 +706,9 @@ func TestWalk(t *testing.T) {
 	if land.Header.Get("X-W") != "1" || land.Header.Get("Cache-Control") != "no-store" || !strings.Contains(land.Header.Get("Content-Security-Policy"), "style-src 'sha256-") {
 		t.Fatalf("landing headers: %v", land.Header)
 	}
-	if strings.Contains(strings.ToLower(land.Body), "<script") || strings.Contains(land.Body, "knock") {
-		t.Fatal("the page must carry no script and must not say what it is")
+	if strings.Count(strings.ToLower(land.Body), "<script") != 1 || strings.Contains(strings.ToLower(land.Body), "<script src") ||
+		!strings.Contains(land.Header.Get("Content-Security-Policy"), "script-src 'sha256-") || strings.Contains(land.Body, "knock") {
+		t.Fatal("the page must carry only its hashed press script and must not say what it is")
 	}
 	if v.cookies["__Host-wt"] == "" {
 		t.Fatal("no ticket cookie")

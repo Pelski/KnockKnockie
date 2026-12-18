@@ -1,5 +1,13 @@
-e2e/proxies
-*.md
-.git
-bin
-coverage.out
+# Send only the sources, embedded assets and fixtures needed by vet, test and build.
+**
+!go.mod
+!*.go
+!logo.svg
+!ui/*.html
+!ui/*.css
+!ui/*.js
+!ui/*.svg
+!internal/**/*.go
+!internal/qr/testdata/golden.json
+!testdata/vectors.json
+!testdata/fuzz/**

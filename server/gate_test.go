@@ -303,8 +303,12 @@ func TestPageStyleHashAndEscaping(t *testing.T) {
 	if !strings.Contains(csp, cspHash(styles[0][1])) || strings.Contains(csp, "unsafe") || !strings.Contains(csp, "default-src 'none'") {
 		t.Fatalf("csp does not match the style: %s", csp)
 	}
-	if strings.Contains(land.Body, "<script") || strings.Contains(land.Body, "style=") || strings.Contains(land.Body, "onclick") {
-		t.Fatal("pages must not contain script or inline style attributes")
+	scripts := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindAllStringSubmatch(land.Body, -1)
+	if len(scripts) != 1 || !strings.Contains(csp, "script-src "+cspHash(scripts[0][1])) {
+		t.Fatalf("landing page needs exactly its hashed press script: %d scripts, csp %s", len(scripts), csp)
+	}
+	if strings.Contains(land.Body, "style=") || strings.Contains(land.Body, "onclick") || strings.Contains(land.Body, "<script src") {
+		t.Fatal("pages must not contain inline style or handler attributes, or external scripts")
 	}
 	// the waiting page has a second, clock-locked style with its own hash
 	b.press(land.Body)

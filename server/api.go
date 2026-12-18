@@ -443,7 +443,11 @@ func (a *api) applyDecision(w http.ResponseWriter, act actor, in decisionIn) {
 		return
 	}
 	v, _ := a.st.requestByID(rq.ID)
-	writeJSON(w, http.StatusOK, map[string]any{"request": v})
+	out := map[string]any{"request": v}
+	if rq.State == "approved" {
+		out["ttlSeconds"] = rq.TTLSeconds // what the approval gives: the asked time held to min_session..max_session
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // undoIn is the body of taking back a refusal.

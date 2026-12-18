@@ -5,6 +5,15 @@
 
 # KnockKnockie
 
+> [!WARNING]
+> **Early access. KnockKnockie is not an authorization system.** It is a first stop in front of services on your
+> infrastructure. An approval lets a browser reach a service. It does not identify the visitor or decide what they
+> can do inside that service.
+>
+> KnockKnockie is **not fully secure** and needs further work and testing. Never rely on it as your only protection.
+> Keep authentication and authorization enabled in every application, restrict direct access to your backends,
+> and review the [security model](docs/security.md) before deploying.
+
 *Source-available, not open source: free at home and for other noncommercial use under the
 [PolyForm Noncommercial License 1.0.0](LICENSE.md); commercial use needs a paid licence ([COMMERCIAL.md](COMMERCIAL.md)).*
 
@@ -30,7 +39,7 @@ bring your own push credentials (or use none: the app then shows knocks while it
 - **A gate in front of anything behind a reverse proxy** (Caddy, Traefik, nginx, or any proxy that can ask a service whether a request may pass).
 - **Rules and apps**: allow, challenge or block by host **and path**, optionally only for some client networks; split a host into named apps that are
   approved separately ([docs/rules.md](docs/rules.md)).
-- **Approve from a phone** (iPhone and Android apps, hardware-backed keys, push through APNs and FCM), **from a web console**
+- **Approve from a phone** (iPhone and Android apps, hardware-backed keys where available, push through APNs and FCM), **from a web console**
   ([docs/console.md](docs/console.md)), or **from your own software**: an integration API with scoped keys and signed webhooks
   ([docs/api.md](docs/api.md), [docs/webhooks.md](docs/webhooks.md), [docs/integrations.md](docs/integrations.md)).
 - **Passes** for your own programs to get through without a browser ([docs/own-clients.md](docs/own-clients.md)).
@@ -57,12 +66,13 @@ bring your own push credentials (or use none: the app then shows knocks while it
 2. A browser navigation gets the landing page. Pressing Space (or the line) creates a request with a two-digit code,
    shown to the visitor as dots, and notifies your phone.
 3. In Knockie you see the host, the code, the address and the browser, check that the code matches the dots on the
-   stranger's screen, authenticate with Face ID, fingerprint or device credential, and choose how long to let them in and whether that is for this app only or for everything.
+   visitor's screen, then tap **Let in** and authenticate with Face ID, fingerprint or device credential.
+   The initial choice is **one hour for this app**. Tap the duration and scope to change them.
 4. The waiting page refreshes every two seconds. When approved, the browser collects a session cookie and is sent to
    the page it asked for.
 
-Everything the phone sends is signed with a key that lives in the phone's secure hardware. The server holds only the
-public keys.
+Each paired phone signs its API requests. The server stores the phone's public key, not its private key.
+Hardware protection depends on the device and is not verified by the server.
 
 ## Quick start (docker compose and Caddy)
 
@@ -101,7 +111,7 @@ throughout. The steps below are the same ones `deploy/caddy/` is built for.
    docker compose logs knockknockie
    ```
 
-   On the very first start the output holds a **one-time setup link** (`https://console.example.com/setup#…`, valid 30 minutes, works once, never offered again). Open it: the console makes the first **admin key**, shows it once
+   On the very first start the output holds a **one-time setup link** (`https://console.example.com/setup#…`, valid 30 minutes, works once, never offered again). **Keep the logs private: whoever uses the link first becomes the administrator.** Open it: the console makes the first **admin key**, shows it once
    (keep it) and starts a guided setup that checks your proxy, pairs the phone, sets up notifications and lets your own network in. (Prefer the command line? `docker compose exec knockknockie /knockknockie keys create --name console --scope admin`.)
    `config check` reports `ok` and a warning that no push provider is configured; that is fine for now. (The gate listens on all
    interfaces inside its private network, so the server insists on the proxy secret you set in step 2.)
@@ -116,7 +126,7 @@ throughout. The steps below are the same ones `deploy/caddy/` is built for.
    docker compose exec knockknockie /knockknockie pair
    ```
 
-   It prints a QR code, a `knockie://pair?...` link and a typed code, then waits for the phone. Scan the code **inside the app**
+   `pair` prints a QR code, a `knockie://pair?...` link and a typed code, then waits for the phone. Scan the code **inside the app**
    (or paste the link, or type the server address and the code); do not send the link through a chat. The phone must be able to
    reach `https://knock.example.com`. When the phone has paired, `pair` prints the key fingerprint of the new device: compare it with
    the fingerprint on the phone's device screen. If they differ, somebody else used the link: `knockknockie devices remove <id>`.
@@ -124,7 +134,7 @@ throughout. The steps below are the same ones `deploy/caddy/` is built for.
 7. **Knock.** Press Space on `https://app.example.com` in a private window. Your phone shows the app, the host and the code; let
    the browser in. The page opens the site.
 
-8. **Shape it.** In the console (`https://console.example.com`; after the first setup you are signed in for an hour, later the gate asks you to knock first: let yourself in from the phone) use *Rules* to let your home network in,
+8. **Shape it.** In the console (`https://console.example.com`; first setup grants an hour of passage through the gate, separate from the console login) use *Rules* to let your home network in,
    make a path public or block one ([docs/rules.md](docs/rules.md)), and *Appearance* to make the page yours.
 
 Push notifications are optional and need an Apple key (iPhone) or a Firebase service account (Android), which you can give the server in the console's setup guide, with a test notification; see
@@ -157,10 +167,10 @@ Also: [SECURITY.md](SECURITY.md) (reporting a vulnerability), [CONTRIBUTING.md](
 
 ## What it does not do
 
-KnockKnockie is a gate in front of sites, not an identity system. An approval lets a browser through to the **app** it was for (or, if you choose
-"everything", to every gated app under the cookie domain) until it expires or you end it, and the session is a bearer cookie, not tied to an address; there are no users or
-roles. It does not replace authentication inside your applications. Read
-[docs/security.md](docs/security.md) before relying on it.
+An approval normally covers one app. Any live grant also opens [shared apps](docs/sign-in.md#the-fix-the-sign-in-host-is-a-shared-app).
+Choosing *Everything* covers all gated apps under the cookie domain. A `block` rule still wins.
+The session is a bearer cookie, not tied to an address. Every host under the cookie domain receives it, so only include
+hosts you trust. See [session risks](docs/security.md#sessions).
 
 ## Repository layout
 
