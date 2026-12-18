@@ -36,6 +36,12 @@
     <string name="presence_scope_app">Only %1$s</string>
     <string name="presence_scope_all">Everything behind this gate. This request: %1$s</string>
     <string name="let_in_summary">%1$s · %2$s</string>
+    <string name="let_in_summary_address">%1$s · %2$s · This address</string>
+    <string name="let_in_bind">Only from this address</string>
+    <string name="let_in_bind_required">Required by your server</string>
+    <string name="field_binding">Restriction</string>
+    <string name="bound_address">Only from %1$s</string>
+    <string name="bound_network">Only from network %1$s</string>
     <string name="let_in_options">Choose duration and scope</string>
     <string name="let_in_remember">Remember for this server</string>
     <string name="let_in_remember_hint">Next time, Let in uses this duration and scope right away.</string>

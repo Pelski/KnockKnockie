@@ -57,6 +57,12 @@ func partString(t *testing.T, p map[string]any, k string) string {
 	return s
 }
 
+// optString is a part that may be absent ("").
+func optString(p map[string]any, k string) string {
+	s, _ := p[k].(string)
+	return s
+}
+
 func partInt(t *testing.T, p map[string]any, k string) int64 {
 	f, ok := p[k].(float64)
 	if !ok {
@@ -74,7 +80,7 @@ func vectorMessage(t *testing.T, kind string, p map[string]any) string {
 		return pairMessage(partString(t, p, "keyId"), partString(t, p, "token"))
 	case "decision":
 		return decisionMessage(partString(t, p, "requestId"), partString(t, p, "challenge"), partString(t, p, "decision"), partInt(t, p, "ttlSeconds"),
-			partString(t, p, "scope"), partString(t, p, "appId"), partString(t, p, "host"), partString(t, p, "ip"), partString(t, p, "code"))
+			partString(t, p, "scope"), partString(t, p, "appId"), partString(t, p, "host"), partString(t, p, "ip"), partString(t, p, "code"), optString(p, "bind"))
 	case "end":
 		return endMessage(partString(t, p, "sessionId"), partString(t, p, "challenge"))
 	case "undo":

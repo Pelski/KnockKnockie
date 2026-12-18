@@ -377,7 +377,7 @@ func (e *env) decideScope(id, decision string, ttl int64, scope string) (int, st
 	}
 	return e.errorOf("POST", "/v1/decisions", map[string]any{
 		"requestId": id, "decision": decision, "ttlSeconds": ttl, "scope": scope,
-		"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, scope, r.AppID, r.Host, r.IP, r.Code)),
+		"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, scope, r.AppID, r.Host, r.IP, r.Code, "")),
 	})
 }
 

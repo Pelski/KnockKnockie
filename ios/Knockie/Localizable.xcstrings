@@ -2891,6 +2891,61 @@
           }
         }
       }
+    },
+    "Only from this address": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko z tego adresu"
+          }
+        }
+      }
+    },
+    "Required by your server": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wymagane przez Twój serwer"
+          }
+        }
+      }
+    },
+    "Restriction": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ograniczenie"
+          }
+        }
+      }
+    },
+    "Only from %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko z %@"
+          }
+        }
+      }
+    },
+    "Only from network %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tylko z sieci %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

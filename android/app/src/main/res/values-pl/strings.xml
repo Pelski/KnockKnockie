@@ -36,6 +36,12 @@
     <string name="presence_scope_app">Tylko %1$s</string>
     <string name="presence_scope_all">Wszystko za tą bramką. To żądanie: %1$s</string>
     <string name="let_in_summary">%1$s · %2$s</string>
+    <string name="let_in_summary_address">%1$s · %2$s · Ten adres</string>
+    <string name="let_in_bind">Tylko z tego adresu</string>
+    <string name="let_in_bind_required">Wymaga tego Twój serwer</string>
+    <string name="field_binding">Ograniczenie</string>
+    <string name="bound_address">Tylko z %1$s</string>
+    <string name="bound_network">Tylko z sieci %1$s</string>
     <string name="let_in_options">Wybierz czas i zakres</string>
     <string name="let_in_remember">Zapamiętaj dla tego serwera</string>
     <string name="let_in_remember_hint">Następnym razem Wpuść od razu użyje tego czasu i zakresu.</string>

@@ -585,6 +585,12 @@ function bound(path, kind, onchange) {
   } else if (kind === 'int') {
     el = h('input', { type: 'number', disabled: dis, onchange: () => { setPath(W.doc, path, parseInt(el.value, 10) || 0); if (onchange) onchange(); } });
     el.value = cur;
+  } else if (kind === 'bool') {
+    el = h('input', { type: 'checkbox', disabled: dis, onchange: () => { setPath(W.doc, path, el.checked); if (onchange) onchange(); } });
+    el.checked = !!cur;
+  } else if (Array.isArray(kind)) { // a choice: [[value, label], ...]
+    el = h('select', { disabled: dis, onchange: () => { setPath(W.doc, path, el.value); if (onchange) onchange(); } }, kind.map(([v, l]) => h('option', { value: v }, l)));
+    el.value = cur;
   } else {
     el = h('input', { type: 'text', disabled: dis, onchange: () => { setPath(W.doc, path, el.value); if (onchange) onchange(); } });
     el.value = cur;
@@ -995,10 +1001,12 @@ async function overview() {
   return wrap;
 }
 
-function decide(req, decision, ttl, scope, redraw) {
+function decide(req, decision, ttl, scope, redraw, bind) {
   return async () => {
     try {
-      await api('POST', '/api/v1/decisions', { requestId: req.id, decision, ttlSeconds: ttl, scope });
+      const body = { requestId: req.id, decision, ttlSeconds: ttl, scope };
+      if (bind) body.bind = bind;
+      await api('POST', '/api/v1/decisions', body);
       toast(decision === 'approve' ? 'Let ' + req.host + ' in for ' + span(ttl) + '.' : 'Denied.');
       redraw();
     } catch (e) { fail(null, e); }
@@ -1036,6 +1044,7 @@ async function dotSquares(box, reqId, code) {
 
 function knockRow(r, redraw) {
   const scope = h('select', { 'aria-label': 'What the approval covers', title: 'What the approval covers' }, h('option', { value: 'app' }, 'This app'), h('option', { value: 'all' }, 'Every app'));
+  const bind = h('select', { 'aria-label': 'Where the approval works', title: 'Where the approval works' }, h('option', { value: '' }, 'Anywhere'), h('option', { value: 'address' }, 'Only ' + r.ip));
   const dots = h('div', { class: 'dots' });
   dotSquares(dots, r.id, r.code);
   const tags = [];
@@ -1048,8 +1057,8 @@ function knockRow(r, redraw) {
       h('div', { class: 't1' }, h('strong', { class: 'trunc' }, r.host), r.path ? h('span', { class: 'muted mono trunc' }, r.path) : null),
       h('div', { class: 'tags' }, h('span', { class: 'muted row' }, from(r.ip, r.country), clientBits(r.client)), r.app.id !== r.host ? tag(r.app.name, '', 'App', 'apps') : null, tags)),
     h('div', { class: 'acts' }, ring(r.createdAt, r.expiresAt),
-      has('approve') ? [scope, btn('1 h', { kind: 'primary', icon: 'check', title: 'Let in for 1 hour' }, () => decide(r, 'approve', 3600, scope.value, redraw)()),
-        btn('8 h', { title: 'Let in for 8 hours' }, () => decide(r, 'approve', 28800, scope.value, redraw)()),
+      has('approve') ? [scope, bind, btn('1 h', { kind: 'primary', icon: 'check', title: 'Let in for 1 hour' }, () => decide(r, 'approve', 3600, scope.value, redraw, bind.value)()),
+        btn('8 h', { title: 'Let in for 8 hours' }, () => decide(r, 'approve', 28800, scope.value, redraw, bind.value)()),
         btn('Deny', { kind: 'danger', icon: 'x' }, () => decide(r, 'deny', 0, 'app', redraw)())] : tag('watching', '', 'This key can watch but not decide: answer on your phone', 'about')));
 }
 
@@ -1070,7 +1079,8 @@ function sessionRow(s, redraw) {
       h('div', { class: 'meta' }, from(s.ip, s.country), clientBits(s.client), s.approvedBy ? h('span', { title: 'Let in by ' + s.approvedBy }, icon('check'), s.approvedBy) : null),
       h('div', { class: 'meta' }, h('span', { class: 'bar', title: left(s.expiresAt) }, barFill(frac, frac < 0.15)), h('span', { class: 'num' }, left(s.expiresAt)),
         s.requests > 0 ? h('span', { title: last ? 'Last: ' + last : null }, s.requests + (s.requests === 1 ? ' request' : ' requests')) : null, h('span', null, 'seen ', ago(s.lastSeenAt))),
-      h('div', { class: 'tags' }, s.grants.map((g) => tag(g.app === '*' ? 'every app' : g.appName || g.app, g.app === '*' ? 'acc' : '', (g.approvedByName ? 'Approved by ' + g.approvedByName + '. ' : '') + 'Ends ' + when(g.expiresAt)))
+      h('div', { class: 'tags' }, s.grants.map((g) => tag(g.app === '*' ? 'every app' : g.appName || g.app, g.app === '*' ? 'acc' : '', (g.approvedByName ? 'Approved by ' + g.approvedByName + '. ' : '') + 'Ends ' + when(g.expiresAt))),
+        s.bind ? tag('only ' + s.bindIp, '', 'Works only from ' + (s.bind === 'network' ? 'the network ' : '') + s.bindIp, 'lock') : null
     )),
     has('admin') ? h('div', { class: 'acts' }, ib('x', 'End this session', async () => {
       try { await api('DELETE', '/api/v1/sessions/' + s.id); toast('Session ended.'); redraw(); } catch (e) { fail(null, e); }
@@ -1908,7 +1918,13 @@ async function limits() {
       setrow('Ticket lasts', 'limits.ticketTtl', 'text', 'The landing page ticket'), setrow('Refuse after denial', 'limits.denyBlock', 'text', 'How long a denied address is turned away')),
     grp('Rate limits', 'How many requests one visitor may make in a window, and how many all visitors together may make.',
       setrow('Per address', 'limits.ipLimit', 'int'), setrow('Window', 'limits.ipWindow', 'text'), setrow('Per minute (all)', 'limits.minuteLimit', 'int'), setrow('Per hour (all)', 'limits.hourLimit', 'int')),
-    grp('Sessions', null, setrow('Shortest', 'limits.minSession', 'text'), setrow('Longest', 'limits.maxSession', 'text'), setrow('Open at most', 'retention.maxSessions', 'int')),
+    grp('Sessions', null, setrow('Shortest', 'limits.minSession', 'text'), setrow('Longest', 'limits.maxSession', 'text'), setrow('Open at most', 'retention.maxSessions', 'int'),
+      setrow('End when unused for', 'sessions.idle', 'text', 'off, or at least 15m: a session nobody uses ends early')),
+    grp('Session binding', 'A session works only where the browser knocked from. A session cookie that shows up anywhere else is a stolen one, or the browser moved: either way it can knock again from where it is. Applies at once, also to open sessions.',
+      setrow('Bind every session to', 'sessions.bind', [['off', 'Nothing'], ['network', 'The network (IPv4 /24, IPv6 /64)'], ['address', 'The address (IPv6: its /64)']], 'An approval can always ask for the address by itself'),
+      setrow('Also to the country', 'sessions.bindCountry', 'bool', 'Needs country_header'),
+      setrow('Also to the browser', 'sessions.bindBrowser', 'bool', 'Exact User-Agent: a browser update ends the session'),
+      setrow('Used from elsewhere', 'sessions.onMismatch', [['end', 'End the session'], ['refuse', 'Refuse only that request']])),
     grp('History kept', null, setrow('History for', 'retention.entriesRetention', 'text'), setrow('Entries at most', 'retention.maxEntries', 'int'),
       setrow('Requests for', 'retention.requestsRetention', 'text'), setrow('Requests at most', 'retention.maxRequests', 'int')),
     grp('Notification text', 'Placeholders: {host} {app} {code} {client} {ip} {country} {where}. Body segments are separated by " · "; empty ones are dropped.',

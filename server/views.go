@@ -24,6 +24,7 @@ type requestView struct {
 	DecidedBy *string `json:"decidedBy"`
 	App       appRef  `json:"app"`
 	Scope     *string `json:"scope"`
+	Bind      string  `json:"bind,omitempty"`   // what an approval bound its session to by itself: network or address
 	Undone    bool    `json:"undone,omitempty"` // a refusal that was taken back
 	// more data (optional): only on pending knocks
 	AttemptsFromAddress *int  `json:"attemptsFromAddress,omitempty"`
@@ -43,6 +44,9 @@ type sessionView struct {
 	LastSeenAt string      `json:"lastSeenAt"`
 	LastIP     string      `json:"lastIp"`
 	Grants     []grantView `json:"grants"`
+	// what the session is bound to (the stricter of the settings and its approvals), absent when nothing
+	Bind   string `json:"bind,omitempty"`
+	BindIP string `json:"bindIp,omitempty"` // the address, or the network in CIDR form
 	// more data (optional)
 	LastHost   *string `json:"lastHost"`
 	LastPath   *string `json:"lastPath"`
@@ -115,6 +119,8 @@ type stateView struct {
 	Sessions   []sessionView `json:"sessions"`
 	Entries    []entryView   `json:"entries"`
 	Blocked    []blockedView `json:"blocked,omitempty"`
+	// what the settings bind every session to (off, network, address): an approval cannot ask for less
+	SessionBind string `json:"sessionBind"`
 }
 
 // keyDeviceView is a device as an integration key sees it: enough to name the approver of a request.
@@ -126,12 +132,13 @@ type keyDeviceView struct {
 
 // keyStateView is the state an integration key reads (scope read): the same lists as a device sees, no device.
 type keyStateView struct {
-	ServerName string          `json:"serverName"`
-	Devices    []keyDeviceView `json:"devices"`
-	Pending    []requestView   `json:"pending"`
-	Sessions   []sessionView   `json:"sessions"`
-	Entries    []entryView     `json:"entries"`
-	Blocked    []blockedView   `json:"blocked,omitempty"`
+	ServerName  string          `json:"serverName"`
+	Devices     []keyDeviceView `json:"devices"`
+	Pending     []requestView   `json:"pending"`
+	Sessions    []sessionView   `json:"sessions"`
+	Entries     []entryView     `json:"entries"`
+	Blocked     []blockedView   `json:"blocked,omitempty"`
+	SessionBind string          `json:"sessionBind"`
 }
 
 func (r *request) view(effective string) requestView {
@@ -139,11 +146,12 @@ func (r *request) view(effective string) requestView {
 		ID: r.ID, Challenge: r.Challenge, Code: r.Code, State: effective, Host: r.Host, Path: r.Path, IP: r.IP,
 		Country: strPtr(r.Country), UserAgent: r.UserAgent, Client: clientOf(r.UserAgent), CreatedAt: iso(r.CreatedAt),
 		ExpiresAt: iso(r.ExpiresAt), DecidedAt: isoPtr(r.DecidedAt), DecidedBy: strPtr(r.DecidedBy),
-		App: r.appRef(), Scope: strPtr(r.Scope), Undone: r.Undone,
+		App: r.appRef(), Scope: strPtr(r.Scope), Bind: r.Bind, Undone: r.Undone,
 	}
 }
 
-func (x *session) view(pol *policy, names map[string]string) sessionView {
+// view shows the session; bind is what the settings bind every session to.
+func (x *session) view(pol *policy, names map[string]string, bind string) sessionView {
 	grants := make([]grantView, 0, len(x.Grants))
 	var latest grant
 	for _, g := range x.Grants {
@@ -158,7 +166,12 @@ func (x *session) view(pol *policy, names map[string]string) sessionView {
 		grants = append(grants, gv)
 	}
 	sort.Slice(grants, func(i, j int) bool { return grants[i].App < grants[j].App })
+	bindIP := ""
+	if bind = tighter(bind, x.Bind); bind != "" {
+		bindIP = boundTo(bind, x.anchor().IP)
+	}
 	return sessionView{Grants: grants, LastHost: strPtr(x.LastHost), LastPath: strPtr(x.LastPath), Requests: x.Requests, ApprovedBy: strPtr(names[latest.ApprovedBy]),
+		Bind: bind, BindIP: bindIP,
 		ID: x.ID, Challenge: x.Challenge, RequestID: x.RequestID, Host: x.Host, IP: x.IP, Country: strPtr(x.Country),
 		Client: clientOf(x.UserAgent), CreatedAt: iso(x.CreatedAt), ExpiresAt: iso(x.ExpiresAt),
 		LastSeenAt: iso(x.LastSeenAt), LastIP: x.LastIP,
@@ -188,13 +201,13 @@ func (s *store) requestByID(id string) (requestView, bool) {
 func (s *store) openSessions() []sessionView {
 	list := s.sessionList()
 	names := s.approverNames()
-	pol := s.eff().Policy
+	pol, bind := s.eff().Policy, s.eff().Guard.Bind
 	if len(list) > maxStateItems {
 		list = list[:maxStateItems]
 	}
 	out := make([]sessionView, 0, len(list))
 	for i := range list {
-		out = append(out, list[i].view(pol, names))
+		out = append(out, list[i].view(pol, names, bind))
 	}
 	return out
 }
@@ -205,7 +218,7 @@ func (s *store) openSessions() []sessionView {
 func (s *store) stateOf(dev device) stateView {
 	v := stateView{
 		ServerName: s.cfg.ServerName, Device: deviceView{Name: dev.Name, Approve: dev.Approve, PassHosts: append([]string{}, dev.PassHosts...)},
-		Pending: []requestView{}, Sessions: []sessionView{}, Entries: []entryView{},
+		Pending: []requestView{}, Sessions: []sessionView{}, Entries: []entryView{}, SessionBind: s.eff().Guard.Bind,
 	}
 	if dev.Approve {
 		v.Pending, v.Sessions, v.Entries = s.lists()
@@ -216,7 +229,7 @@ func (s *store) stateOf(dev device) stateView {
 
 // keyState builds what an integration key with scope read sees.
 func (s *store) keyState() keyStateView {
-	v := keyStateView{ServerName: s.cfg.ServerName, Devices: []keyDeviceView{}}
+	v := keyStateView{ServerName: s.cfg.ServerName, Devices: []keyDeviceView{}, SessionBind: s.eff().Guard.Bind}
 	for _, d := range s.listDevices() {
 		v.Devices = append(v.Devices, keyDeviceView{KeyID: d.KeyID, Name: d.Name, Approve: d.Approve})
 	}
@@ -381,7 +394,7 @@ func requestCreatedData(r *request) map[string]any {
 
 // sessionData is the data of the session.created webhook event.
 func sessionData(x *session, requestID string, pol *policy) map[string]any {
-	v := x.view(pol, nil)
+	v := x.view(pol, nil, "")
 	return map[string]any{
 		"requestId": requestID, "sessionId": v.ID, "host": v.Host, "ip": v.IP, "country": v.Country, "client": v.Client, "expiresAt": v.ExpiresAt,
 		"createdAt": v.CreatedAt, "grants": v.Grants,

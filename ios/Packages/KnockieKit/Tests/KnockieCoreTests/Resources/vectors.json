@@ -12,8 +12,8 @@
         "timestamp": 1765740000
       },
       "message": "kk-api-v1\n010687e01558dc21\n1765740000\nAAECAwQFBgcICQoLDA0ODw\nGET\n/v1/state\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-      "signature": "sUz17a6l0BwX_AvNZXdytd4IIgjR4VHAUj3Lu2nGAaRdSxqIU99ECeZkthLm-PHbNIpCbaxYlRW4lXFVy1Jj4Q",
-      "header": "v1.010687e01558dc21.1765740000.AAECAwQFBgcICQoLDA0ODw.sUz17a6l0BwX_AvNZXdytd4IIgjR4VHAUj3Lu2nGAaRdSxqIU99ECeZkthLm-PHbNIpCbaxYlRW4lXFVy1Jj4Q"
+      "signature": "Hpo1YCDStXD5vNKrnsKqWMVRbWth8nstpvKafS0bf-oDQwzzEXa97vwv17hWJBA4yvNw0PT1KcV1b2F2xdsFTw",
+      "header": "v1.010687e01558dc21.1765740000.AAECAwQFBgcICQoLDA0ODw.Hpo1YCDStXD5vNKrnsKqWMVRbWth8nstpvKafS0bf-oDQwzzEXa97vwv17hWJBA4yvNw0PT1KcV1b2F2xdsFTw"
     },
     {
       "name": "api_post",
@@ -27,8 +27,8 @@
         "timestamp": 1765740000
       },
       "message": "kk-api-v1\n010687e01558dc21\n1765740000\nAAECAwQFBgcICQoLDA0ODw\nPOST\n/v1/decisions?x=1\nedfd8600ec06d3d846603f412788311b8c80c042a86b452bf7a46446f9bdb6ac",
-      "signature": "ZcUzZJnfmJ1SBHEWDJwwxxmUDMITagfPelSzsPAWugE02XKzuyrz9Cird9nwaYimtS2d5SD_Ndj9dPTTfHg3lA",
-      "header": "v1.010687e01558dc21.1765740000.AAECAwQFBgcICQoLDA0ODw.ZcUzZJnfmJ1SBHEWDJwwxxmUDMITagfPelSzsPAWugE02XKzuyrz9Cird9nwaYimtS2d5SD_Ndj9dPTTfHg3lA"
+      "signature": "lJIrHFOnlmm7jrce_lDiWwVt5Hgk0pl48YshTePlENJ7y6-SfVPXaIaolvX3Tr2S4sN4V7q72I6aaE0uW3YDgQ",
+      "header": "v1.010687e01558dc21.1765740000.AAECAwQFBgcICQoLDA0ODw.lJIrHFOnlmm7jrce_lDiWwVt5Hgk0pl48YshTePlENJ7y6-SfVPXaIaolvX3Tr2S4sN4V7q72I6aaE0uW3YDgQ"
     },
     {
       "name": "pair",
@@ -38,7 +38,7 @@
         "token": "7WQ3H6N2K9XTA4B8VYZ0C1DFGM"
       },
       "message": "kk-pair-v1\n010687e01558dc21\n7WQ3H6N2K9XTA4B8VYZ0C1DFGM",
-      "signature": "23IrQr1S_r_8PdWlYUoi94lAJezYLoTvbkUtXJ5WFo1fKNxzCqpu96dhQJ8m2SHX5QkZg398OV-0SjDw2PjM-g"
+      "signature": "Y65iWRXcfoEmBLmRRfGelt94EFQjUnG9peAH0XS-YeUG76vfbarIitoIVtG1i8h85wVXRVevBC3fRC8O-FUcWA"
     },
     {
       "name": "approve_app",
@@ -55,7 +55,7 @@
         "ttlSeconds": 28800
       },
       "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n28800\napp\nstats.example.com\nstats.example.com\n198.51.100.7\n47",
-      "signature": "wp7OMZrfZayzb4ZbvlCrkmC1-OwZRchC4wzU9mkdTqkViF9KySaQ-xTfJVXZgLVlUCDFJRbXiSuaiC8c3aQ-tw"
+      "signature": "z7Xlcs0lgJOfG_6TsH9JQLb-6TIq9gMRpYV2DYC0CkgyqXnCpRhj5RiGLtbInHKB_3cJE1aj0c30FRu7DTT_vQ"
     },
     {
       "name": "approve_all",
@@ -72,7 +72,7 @@
         "ttlSeconds": 3600
       },
       "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\nall\ngrafana\nstats.example.com\n198.51.100.7\n47",
-      "signature": "cvybH8_y3SLDYI_rQXDG5cl7LREf5vij0LukfP8YmXQU9UfTbn3Avi-pKYQj6j-xdB26eDR8l4dP0okC21KacA"
+      "signature": "EroYnfBxCOWSTQlDC5ho-3WcYMHjX0Q_-dZAoa4Zbd1SlpNXMf9tR7t8uhULYSHVF-MAMETbINeeDGvgGFtjLg"
     },
     {
       "name": "approve_named_app",
@@ -89,7 +89,7 @@
         "ttlSeconds": 3600
       },
       "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\napp\ngrafana\nstats.example.com\n198.51.100.7\n47",
-      "signature": "frQDdVCbg22vIAGmlthEcjz8SZHx3X1qP6YM7sbV3eQWTTMezUKOZ5TC7_jNP9_MG6uwNgwvU6j5F5CbCKreDQ"
+      "signature": "lIttSGtK31-uILqRRBXtWmUF1dbhX6vNQJ4lPegty1wsVlZsFRxIVFEmWi_9jp705VdI7jBm03WOcbiAt3s22A"
     },
     {
       "name": "deny",
@@ -106,7 +106,7 @@
         "ttlSeconds": 0
       },
       "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\ndeny\n0\napp\nstats.example.com\nstats.example.com\n198.51.100.7\n47",
-      "signature": "5fm9KU07AqgZ1ZWupCneLzrQEzFtM4PiRsS2DespUAsXPmAHCY4K7f4EXf12GJfK2nLhXS85vP_raWDpvwyegg"
+      "signature": "YLXMdfkJML75gcUwZHX6EjQlJ_KOgNeYYv0tyiGfH7tnhVjge0iTgpZj6UQMCwbqXNzYWaUN2vZRnFmNQ9TIUA"
     },
     {
       "name": "approve_ipv6",
@@ -123,7 +123,43 @@
         "ttlSeconds": 3600
       },
       "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\napp\nid.example.com\nid.example.com\n2001:db8:8012:1010::82\n08",
-      "signature": "weODu8abNJ9c9KeAtHVPB4FjYlS2LmAPb9gM2XhvxtBd22ROuVfwQB2U75r0ljQTLZ54AD2c3u5CIv-EIVtq2w"
+      "signature": "kbSqCHdX6Koy2WBDPvNR2iKr094sPsN-gvWtjovts65dhVnYHql_B3gxsKsBSC8EF4E3Gjf6K08dW3XmGxb-Qw"
+    },
+    {
+      "name": "approve_bind_address",
+      "kind": "decision",
+      "parts": {
+        "appId": "grafana",
+        "bind": "address",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "47",
+        "decision": "approve",
+        "host": "stats.example.com",
+        "ip": "198.51.100.7",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "app",
+        "ttlSeconds": 3600
+      },
+      "message": "kk-decision-v2\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\napp\ngrafana\nstats.example.com\n198.51.100.7\n47\naddress",
+      "signature": "M_r1LoH3gwRQq4UUbcW3HxV56CpJIqpJ7jbGLw6wCC9MVI-8bkqn61D3Bxsop0zsdAl7vPV4gOVsqeb137_3JQ"
+    },
+    {
+      "name": "approve_bind_network_ipv6",
+      "kind": "decision",
+      "parts": {
+        "appId": "id.example.com",
+        "bind": "network",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "08",
+        "decision": "approve",
+        "host": "id.example.com",
+        "ip": "2001:db8:8012:1010::82",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "all",
+        "ttlSeconds": 28800
+      },
+      "message": "kk-decision-v2\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n28800\nall\nid.example.com\nid.example.com\n2001:db8:8012:1010::82\n08\nnetwork",
+      "signature": "f-RQfS7mHBfZRfkBOnXO8OLR_8ZteMbfpG-iHRbAGdEQmO6Z5TkZmAriKf2cIsuFoXR9Bn7S8DSeyBYEB__MFQ"
     },
     {
       "name": "end",
@@ -133,7 +169,7 @@
         "sessionId": "7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01"
       },
       "message": "kk-end-v1\n7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01\nAQIDBAUGBwgJCgsMDQ4PEA",
-      "signature": "1Is4NhcCF2jN72GZ4oqVuMRRmiPaURCiUWVB0oU_MusJJFHxqMCVHiGYmIqXvskpISbWnciQ2S24-nAZMYgOfw"
+      "signature": "OVWMBUMEpfZbwGpIWV-CjRKCHDW6PRzuw_XmrmOXuOked1M-xkXWsQsoyffQ22PY_lL1Rp37zBsPtjpxWss5Gg"
     },
     {
       "name": "end_grant",
@@ -144,7 +180,7 @@
         "sessionId": "7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01"
       },
       "message": "kk-end-grant-v1\n7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01\nAQIDBAUGBwgJCgsMDQ4PEA\ngrafana",
-      "signature": "UcXl5dVJDffBNmZY-wlo8afYKKuZybQyyexGUaxQj-tk86c2aYxdcnahCyYS6_FoHnqkO5yKhDCp0p-2_XkpMg"
+      "signature": "Wk7cKBbzi7WiAXIRq_cnDxq-vvuqucPjzMxZlWLz898vMnaApesMdLmrN81Gn-uJpBRDsqDohWro2mRt8Nywnw"
     },
     {
       "name": "end_grant_all",
@@ -155,7 +191,7 @@
         "sessionId": "7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01"
       },
       "message": "kk-end-grant-v1\n7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01\nAQIDBAUGBwgJCgsMDQ4PEA\n*",
-      "signature": "V98qcjJSPbn3eL6jppByWKPs6mxWsWMDTPQUC8_92H8WqXxab19uLoP_lwpC-MkMXBItz8nb1NRfzaTpvXOzdQ"
+      "signature": "hNOnkN_gs43cHVMNIrZID6taP3hEu5sUCOqj5VFR5UJLMF3mtw-38T27ugXoKWNY_EAKPcwtef4fAsWWDR_yxQ"
     },
     {
       "name": "undo",
@@ -165,7 +201,7 @@
         "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11"
       },
       "message": "kk-undo-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA",
-      "signature": "KAUhRpr18DQDBInRzlpOA_OsxtJj3EWiGxhVrok0fLAhz2Q0tgqt_XsEU5lo0bSR16mPD_8DZYQJUmRAyTnC5g"
+      "signature": "7cA7zGpT6FqvRZyc8IrE-IiuChiXdXS1bxIn1zVQj41vg_ZhiT1xr8HJffAgroVkIxSwPYKBHpywbNHNEDQL4g"
     },
     {
       "name": "end_all",
@@ -174,7 +210,7 @@
         "timestamp": 1765740000
       },
       "message": "kk-end-all-v1\n1765740000",
-      "signature": "UiASIQajbiJd8NKvK9CMiQMmKwaMDBTCGG255AJ91ystL2q_R9wLeArMHxXUspJaXiK2p86em3x9wijqJ39xhQ"
+      "signature": "i5bIIBs27ZzMyziOnH3cNvenUImculRBKR0QP3zm2PcRFaIeABYI2StZ_6B7vdDWVY1az_2-dFToi3zZzbFfxA"
     },
     {
       "name": "pass",
@@ -185,8 +221,8 @@
         "timestamp": 1765740000
       },
       "message": "kk-pass-v1\n010687e01558dc21\n1765740000\napi.example.com",
-      "signature": "fBCAAbw6AQNj10Wv5_h71q-VqWu0svn8I1_NjFVWljtTlzr5zWsyLwkpHUaapcSyB_b-6mlsdJeYaxlkMFqw2A",
-      "header": "v1.010687e01558dc21.1765740000.fBCAAbw6AQNj10Wv5_h71q-VqWu0svn8I1_NjFVWljtTlzr5zWsyLwkpHUaapcSyB_b-6mlsdJeYaxlkMFqw2A"
+      "signature": "9TuCjQF_O4ucM8qXcDLOYGODFleqZ32c5MopTSk0wlEf9BRg60Ta7MnlqNDwtlNKzt7Xc_0PlkaekifgZbFFgw",
+      "header": "v1.010687e01558dc21.1765740000.9TuCjQF_O4ucM8qXcDLOYGODFleqZ32c5MopTSk0wlEf9BRg60Ta7MnlqNDwtlNKzt7Xc_0PlkaekifgZbFFgw"
     }
   ],
   "description": "Public test vectors. privateKey is a TEST key (hex scalar) derived from a published phrase; never use it for anything real. publicKey is X9.63 uncompressed, base64url without padding. Signatures are raw r||s, base64url without padding. highS holds the high-s form of the named case's signature; both forms must verify.",
@@ -263,8 +299,8 @@
     }
   ],
   "highS": {
-    "api_get": "tUSetqs-BWER2YbA0LQzGNqcmhgaA88clK4qKaJNF473oKnpox3S3RV0n8YzVlWllIE1MF4mY1yVXvTpWoBf2A",
-    "approve_app": "fXINdCb-xwzT1eI3zONA8ruGgdiboUiQ90XIo9LOmHzHkgKk_XOZ3I7GmRjEpNLFmD6Lnz22ny24J0Ej9Igh4A"
+    "api_get": "KHoOHpbUx4DEAcUsafZPbruwfbgQVX4KybDMgp4TaDXuviBTYHiEtkPR1taKvTdpgHGJphVJpvWzbsqlxSim5A",
+    "approve_app": "gPCjuxlcM1et9KTMEd0cDtoI5Xq58nirfHpq6s6zFY7BkqeDYKjyudXf0TFElIkNaCn3NaxpQ7gIC-xKMv01Aw"
   },
   "keyId": "010687e01558dc21",
   "privateKey": "5b924db34459f14fad077283af365c3f422250ae8130f55b93752601917c8114",

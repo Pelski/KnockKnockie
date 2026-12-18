@@ -97,6 +97,8 @@ public final class ServerModel: Identifiable {
     public private(set) var device: DeviceInfo?
     public private(set) var pending: [KnockRequest] = []
     public private(set) var sessions: [KnockSession] = []
+    /// The binding the server applies to every session (the owner's setting); `.off` until the server says
+    public private(set) var sessionBind: SessionBind = .off
     public private(set) var entries: [LogEntry] = []
     /// Requests whose decision failed for good (somebody else decided, it expired): they stay on screen with the reason until closed.
     public private(set) var settled: [KnockRequest] = []
@@ -210,6 +212,7 @@ public final class ServerModel: Identifiable {
         if state.device.approve != server.approve { server.approve = state.device.approve }
         pending = state.pending.filter { $0.state == .pending }.sorted { $0.createdAt < $1.createdAt }
         sessions = state.sessions
+        sessionBind = state.sessionBind ?? .off
         forgetNamesOfEndedSessions()
         entries = state.entries
         blocked = state.blocked.filter { $0.until > Date() }
@@ -269,13 +272,15 @@ public final class ServerModel: Identifiable {
     /// Lets a browser in for `duration`, after the person proved they hold the phone. The outcome is on the request's card (`failures`).
     /// - Parameter remember: make this choice the server's `approvalDefaults`, but only once the person has proved they are present and the server has taken the decision;
     ///   an approval that is cancelled, refused or fails changes nothing.
-    public func approve(_ request: KnockRequest, for duration: LetInDuration, scope: ApprovalScope = .app, remember: Bool = false) async {
+    public func approve(_ request: KnockRequest, for duration: LetInDuration, scope: ApprovalScope = .app, bindAddress: Bool = false, remember: Bool = false) async {
         guard begin(request) else { return }
         defer { deciding.remove(request.id) }
         guard await presence.confirm(ApprovalPrompt(request: request, scope: scope)) else { return }
-        let isDecided = await decide(request, approve: true, ttlSeconds: duration.seconds, scope: scope)
+        // A server that binds every session to the address applies it itself: nothing to ask for.
+        let bind: SessionBind? = bindAddress && sessionBind != .address ? .address : nil
+        let isDecided = await decide(request, approve: true, ttlSeconds: duration.seconds, scope: scope, bind: bind)
         if remember, isDecided {
-            let chosen = ApprovalDefaults(duration: duration, scope: scope)
+            let chosen = ApprovalDefaults(duration: duration, scope: scope, bindAddress: bindAddress)
             defaultsStore.save(chosen, for: server.id)
             approvalDefaults = chosen
         }
@@ -284,7 +289,7 @@ public final class ServerModel: Identifiable {
     /// Lets a browser in the way this server is set to: its `approvalDefaults`, read now. This is what a plain "Let In" does.
     public func approveWithDefaults(_ request: KnockRequest) async {
         let chosen = approvalDefaults
-        await approve(request, for: chosen.duration, scope: chosen.scope)
+        await approve(request, for: chosen.duration, scope: chosen.scope, bindAddress: chosen.bindAddress)
     }
 
     /// Turns a browser away.
@@ -309,12 +314,12 @@ public final class ServerModel: Identifiable {
 
     /// - Returns: whether the server took the decision
     @discardableResult
-    private func decide(_ request: KnockRequest, approve: Bool, ttlSeconds: Int, scope: ApprovalScope) async -> Bool {
+    private func decide(_ request: KnockRequest, approve: Bool, ttlSeconds: Int, scope: ApprovalScope, bind: SessionBind? = nil) async -> Bool {
         do {
             let input: DecisionInput
             do {
                 input = try signer.decision(requestID: request.id, challenge: request.challenge, approve: approve, ttlSeconds: ttlSeconds, scope: scope, appID: request.app.id, host: request.host,
-                                            ip: request.ip ?? "", code: request.code)
+                                            ip: request.ip ?? "", code: request.code, bind: bind)
             } catch {
                 throw KnockFailure.noKey
             }

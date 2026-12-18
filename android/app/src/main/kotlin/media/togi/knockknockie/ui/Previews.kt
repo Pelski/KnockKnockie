@@ -197,7 +197,7 @@ private fun KeyGone() = Frame {
 
 // The choice of what a "Let in" covers and for how long (the content of the bottom sheet).
 @Composable
-private fun Choice(request: GateRequest, initial: LetInDefaults = LetInDefaults.Initial) = Frame { LetInChoice(request, { _, _, _ -> }, {}, initial = initial) }
+private fun Choice(request: GateRequest, initial: LetInDefaults = LetInDefaults.Initial) = Frame { LetInChoice(request, { _, _, _, _ -> }, {}, initial = initial) }
 
 private val everythingForAWeek = LetInDefaults(LetInDuration.Days7, ApprovalScope.All)
 

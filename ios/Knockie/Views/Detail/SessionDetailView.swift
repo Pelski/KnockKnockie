@@ -25,6 +25,7 @@ struct SessionDetailView: View {
                     if let browser = session.client?.browser { DetailRow("Browser", browser) }
                     if let system = session.client?.system { DetailRow("System", system) }
                     if let device = session.client?.device { DetailRow("Device", device) }
+                    if let binding = Self.binding(session) { DetailRow("Restriction", binding) }
                 }
                 Section {
                     ForEach(session.grants) { grant in
@@ -109,6 +110,16 @@ struct SessionDetailView: View {
     private func save(_ session: KnockSession) {
         model.rename(session, to: draft)
         draft = nil
+    }
+
+    /// "Only from 198.51.100.7" or "Only from network 198.51.100.0/24"; nil when the session is not bound.
+    private static func binding(_ session: KnockSession) -> String? {
+        guard let ip = session.bindIP, !ip.isEmpty else { return nil }
+        switch session.bind {
+        case .address: return String(localized: "Only from \(ip)")
+        case .network: return String(localized: "Only from network \(SessionBind.network(of: ip) ?? ip)")
+        case .off, nil: return nil
+        }
     }
 
     private static func lastPlace(_ session: KnockSession) -> String? {

@@ -50,7 +50,8 @@ struct VectorTests {
         case "pair": return KnockMessage.pair(keyID: p["keyId"]!.string, token: p["token"]!.string)
         case "decision":
             return KnockMessage.decision(requestID: p["requestId"]!.string, challenge: p["challenge"]!.string, approve: p["decision"]!.string == "approve",
-                                         ttlSeconds: p["ttlSeconds"]!.int, scope: ApprovalScope(rawValue: p["scope"]!.string)!, appID: p["appId"]!.string, host: p["host"]!.string, ip: p["ip"]!.string, code: p["code"]!.string)
+                                         ttlSeconds: p["ttlSeconds"]!.int, scope: ApprovalScope(rawValue: p["scope"]!.string)!, appID: p["appId"]!.string, host: p["host"]!.string, ip: p["ip"]!.string, code: p["code"]!.string,
+                                         bind: p["bind"].flatMap { SessionBind(rawValue: $0.string) })
         case "end_grant": return KnockMessage.endGrant(sessionID: p["sessionId"]!.string, challenge: p["challenge"]!.string, appID: p["appId"]!.string)
         case "end": return KnockMessage.end(sessionID: p["sessionId"]!.string, challenge: p["challenge"]!.string)
         case "undo": return KnockMessage.undo(requestID: p["requestId"]!.string, challenge: p["challenge"]!.string)
@@ -117,12 +118,15 @@ struct VectorTests {
             let p = item.parts
             let input = try signer.decision(requestID: p["requestId"]!.string, challenge: p["challenge"]!.string, approve: p["decision"]!.string == "approve",
                                             ttlSeconds: p["ttlSeconds"]!.int, scope: ApprovalScope(rawValue: p["scope"]!.string)!, appID: p["appId"]!.string,
-                                            host: p["host"]!.string, ip: p["ip"]!.string, code: p["code"]!.string)
+                                            host: p["host"]!.string, ip: p["ip"]!.string, code: p["code"]!.string,
+                                            bind: p["bind"].flatMap { SessionBind(rawValue: $0.string) })
+            #expect(input.bind?.rawValue == p["bind"]?.string, "\(item.name)")
             #expect(input.scope.rawValue == p["scope"]!.string && input.ttlSeconds == p["ttlSeconds"]!.int, "\(item.name)")
             #expect(SignatureCheck.verify(input.signature, of: item.message, publicKey: vectors.publicKey), "\(item.name)")
             decisions += 1
         }
-        #expect(decisions >= 5)
+        #expect(decisions >= 7)
+        #expect(vectors.cases.contains { $0.parts["bind"] != nil })
         for item in vectors.cases where item.kind == "end_grant" {
             let input = try signer.endingGrant(sessionID: item.parts["sessionId"]!.string, challenge: item.parts["challenge"]!.string, appID: item.parts["appId"]!.string)
             #expect(input.appID == item.parts["appId"]!.string)

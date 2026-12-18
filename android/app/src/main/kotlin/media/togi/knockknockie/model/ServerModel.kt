@@ -52,7 +52,7 @@ interface ServerActions {
      * Lets a browser in. [remember] makes [duration] and [scope] the defaults of this server's primary "Let in", but only
      * once the person has proved they hold the phone and the server has accepted the decision.
      */
-    fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean = false)
+    fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean = false, bindAddress: Boolean = false)
     fun onDeny(request: GateRequest)
     fun onDismiss(request: GateRequest)
 
@@ -77,7 +77,7 @@ interface ServerActions {
 
     /** Does nothing: for previews. */
     data object None : ServerActions {
-        override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean) = Unit
+        override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean, bindAddress: Boolean) = Unit
         override fun onDeny(request: GateRequest) = Unit
         override fun onDismiss(request: GateRequest) = Unit
         override fun onUndo(requestId: String, challenge: String) = Unit
@@ -127,6 +127,8 @@ data class ServerState(
     val refreshFailure: GateFailure? = null,
     /** What the primary "Let in" approves on this server. */
     val letInDefaults: LetInDefaults = LetInDefaults.Initial,
+    /** The server binds every session to the address of its knock (`sessionBind == "address"`), so an approval need not ask. */
+    val addressRequired: Boolean = false,
 ) {
     sealed interface Phase {
         data object Loading : Phase
@@ -225,6 +227,7 @@ class ServerModel(
                 phase = ServerState.Phase.Ready,
                 serverName = read.serverName.ifBlank { old.serverName },
                 approve = read.device.approve,
+                addressRequired = read.sessionBind == "address",
                 pending = pending,
                 sessions = read.sessions,
                 // A read is the authority on which sessions are active: a name of one that is gone is forgotten.
@@ -267,8 +270,8 @@ class ServerModel(
         events = null
     }
 
-    override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean) {
-        this.scope.launch { approve(request, duration, scope, remember) }
+    override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean, bindAddress: Boolean) {
+        this.scope.launch { approve(request, duration, scope, remember, bindAddress) }
     }
 
     override fun onDeny(request: GateRequest) {
@@ -321,7 +324,7 @@ class ServerModel(
      * Lets a browser in for [duration], after the person proved they hold the phone. The outcome is on the request's card.
      * With [remember], the choice becomes this server's defaults only after the server accepts the approval.
      */
-    suspend fun approve(request: GateRequest, duration: LetInDuration, approvalScope: ApprovalScope, remember: Boolean = false) {
+    suspend fun approve(request: GateRequest, duration: LetInDuration, approvalScope: ApprovalScope, remember: Boolean = false, bindAddress: Boolean = false) {
         if (!begin(request)) return
         try {
             if (!mutableState.value.approve) {
@@ -330,7 +333,7 @@ class ServerModel(
             }
             val asked = presence() ?: return
             when (asked.confirm(Approval(request.host, request.code, request.ip.orEmpty(), request.app.name, request.app.id, approvalScope))) {
-                PresenceResult.Confirmed -> decide(request, duration, approvalScope, remember)
+                PresenceResult.Confirmed -> decide(request, duration, approvalScope, remember, bindAddress)
                 PresenceResult.Cancelled -> Unit
                 PresenceResult.Unavailable -> fail(request, GateFailure.NoScreenLock)
             }
@@ -411,17 +414,21 @@ class ServerModel(
         }
     }
 
-    private suspend fun decide(request: GateRequest, duration: LetInDuration?, scope: ApprovalScope, remember: Boolean = false) {
+    private suspend fun decide(request: GateRequest, duration: LetInDuration?, scope: ApprovalScope, remember: Boolean = false, bindAddress: Boolean = false) {
         val approve = duration != null
         try {
             val body = try {
-                signer.decision(request.id, request.challenge, approve, duration?.seconds ?: 0, scope, request.app.id, request.host, request.ip.orEmpty(), request.code)
+                // A server that binds every session to the address applies it anyway: nothing more to ask or sign.
+                signer.decision(
+                    request.id, request.challenge, approve, duration?.seconds ?: 0, scope, request.app.id, request.host, request.ip.orEmpty(), request.code,
+                    bindAddress = bindAddress && !mutableState.value.addressRequired,
+                )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 throw NoKey()
             }
             val answer = api.decide(body)
-            if (remember && duration != null) saveAsDefaults(LetInDefaults(duration, scope))
+            if (remember && duration != null) saveAsDefaults(LetInDefaults(duration, scope, bindAddress))
             mutableState.update { state ->
                 state.copy(
                     pending = state.pending.filterNot { it.id == request.id },

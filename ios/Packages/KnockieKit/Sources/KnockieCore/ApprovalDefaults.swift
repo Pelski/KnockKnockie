@@ -6,29 +6,34 @@ import Synchronization
 public struct ApprovalDefaults: Sendable, Hashable, Codable {
     public var duration: LetInDuration
     public var scope: ApprovalScope
+    /// Whether a plain "Let In" binds the session to the address that knocked
+    public var bindAddress: Bool
 
     /// What a server gets until its person chooses otherwise: one hour, only the application that knocked. The narrowest scope is also what anything unreadable
     /// falls back to, so a damaged or newer record never lets in more than it said.
     public static let standard = ApprovalDefaults(duration: .hour, scope: .app)
 
-    public init(duration: LetInDuration, scope: ApprovalScope) {
+    public init(duration: LetInDuration, scope: ApprovalScope, bindAddress: Bool = false) {
         self.duration = duration
         self.scope = scope
+        self.bindAddress = bindAddress
     }
 
-    private enum CodingKeys: String, CodingKey { case seconds, scope }
+    private enum CodingKeys: String, CodingKey { case seconds, scope, bindAddress = "bind" }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         // Each field alone falls back: an unknown duration or scope in one never spoils the other.
         duration = (try? container.decodeIfPresent(Int.self, forKey: .seconds)).flatMap(LetInDuration.init(rawValue:)) ?? Self.standard.duration
         scope = (try? container.decodeIfPresent(ApprovalScope.self, forKey: .scope)) ?? Self.standard.scope
+        bindAddress = (try? container.decodeIfPresent(Bool.self, forKey: .bindAddress)) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(duration.seconds, forKey: .seconds)
         try container.encode(scope, forKey: .scope)
+        if bindAddress { try container.encode(true, forKey: .bindAddress) }
     }
 }
 

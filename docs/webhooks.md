@@ -64,11 +64,11 @@ the event happened. The signature is `v1=` and the hex of the HMAC-SHA256, keyed
 | Event | When | `data` |
 |---|---|---|
 | `request.created` | a browser pressed and a request now waits | `requestId`, `challenge`, `code`, `host`, `path`, `ip`, `country`, `userAgent`, `client` (`browser`, `system`, `device`), `app` (`id`, `name`), `createdAt`, `expiresAt` |
-| `request.decided` | a device or key decided | `requestId`, `host`, `app`, `state` (`approved` or `denied`), `scope` (`app`, `all` or `null`), `decidedBy` (a device's 16-hex key id, or `key:<id>`), `decidedAt` |
+| `request.decided` | a device or key decided | `requestId`, `host`, `app`, `state` (`approved` or `denied`), `scope` (`app`, `all` or `null`), `bind` (`address` or `network`, only when the approval bound its session), `decidedBy` (a device's 16-hex key id, or `key:<id>`), `decidedAt` |
 | `request.expired` | nobody decided in time | `requestId`, `host`, `app`, `expiresAt` |
 | `request.undone` | a refusal was taken back | `requestId`, `host`, `app`, `ip`, `undoneBy` (a device's 16-hex key id, or `key:<id>`, as `decidedBy`), `undoneAt` |
 | `session.created` | the browser collected its approval (also when a grant is added to its existing session) | `sessionId`, `requestId` (the request just approved), `host`, `ip`, `country`, `client`, `createdAt`, `expiresAt`, `grants` (`app` or `*`, `appName`, `expiresAt`, `requestId`, `approvedBy`) |
-| `session.ended` | a session ended, or one grant of it | `sessionId`, `reason` (a short text such as `expired`, `ended`, `ended by admin`, `approver removed`), and `app` only when one grant ended and the session lives on |
+| `session.ended` | a session ended, or one grant of it | `sessionId`, `reason` (a short text such as `expired`, `ended`, `ended by admin`, `approver removed`, `idle`, or for a bound session used from elsewhere `address changed`, `country changed`, `browser changed`), and `app` only when one grant ended and the session lives on |
 | `device.paired` | a device paired or was added by key | `deviceId`, `name`, `platform`, `keyId`, `approve` |
 | `device.removed` | a device was removed | `deviceId`, `keyId` |
 | `webhook.test` | the test button, `webhooks test` | `webhookId` |

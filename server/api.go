@@ -415,12 +415,14 @@ type decisionIn struct {
 	Decision   string `json:"decision"`
 	TTLSeconds int64  `json:"ttlSeconds"`
 	Scope      string `json:"scope"`
+	Bind       string `json:"bind"` // optional, approvals only: network or address (signed as kk-decision-v2)
 	Signature  string `json:"signature"`
 }
 
 func (in *decisionIn) valid() bool {
 	return validID(in.RequestID) && in.TTLSeconds >= 0 && in.TTLSeconds <= 366*24*3600 && len(in.Signature) <= 128 &&
-		(in.Decision == "approve" || in.Decision == "deny") && (in.Scope == scopeApp || in.Scope == scopeAll)
+		(in.Decision == "approve" || in.Decision == "deny") && (in.Scope == scopeApp || in.Scope == scopeAll) &&
+		(in.Bind == "" || in.Decision == "approve" && (in.Bind == bindNetwork || in.Bind == bindAddress))
 }
 
 func (a *api) decisions(w http.ResponseWriter, dev device, body []byte) {
@@ -437,7 +439,7 @@ func (a *api) applyDecision(w http.ResponseWriter, act actor, in decisionIn) {
 		apiErr(w, http.StatusBadRequest, errBadRequest)
 		return
 	}
-	rq, code := a.st.decide(act, in.RequestID, in.Decision, in.TTLSeconds, in.Scope, in.Signature)
+	rq, code := a.st.decide(act, in.RequestID, in.Decision, in.TTLSeconds, in.Scope, in.Bind, in.Signature)
 	if code != "" {
 		apiErr(w, statusOf(code), code)
 		return

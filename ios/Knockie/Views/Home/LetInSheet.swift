@@ -11,6 +11,7 @@ struct LetInSheet: View {
     let model: ServerModel
     @State private var scope: ApprovalScope
     @State private var duration: LetInDuration
+    @State private var bindAddress: Bool
     @State private var remember = false
     @Environment(\.dismiss) private var dismiss
 
@@ -19,6 +20,7 @@ struct LetInSheet: View {
         self.model = model
         _scope = State(initialValue: model.approvalDefaults.scope)
         _duration = State(initialValue: model.approvalDefaults.duration)
+        _bindAddress = State(initialValue: model.approvalDefaults.bindAddress)
     }
 
     var body: some View {
@@ -60,6 +62,17 @@ struct LetInSheet: View {
                     .pickerStyle(.menu)
                 }
                 Section {
+                    Toggle(isOn: addressIsRequired ? .constant(true) : $bindAddress) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Only from this address")
+                            if let ip = request.ip, !ip.isEmpty { Text(verbatim: ip).font(.footnote.monospaced()).foregroundStyle(.secondary) }
+                        }
+                    }
+                    .disabled(addressIsRequired)
+                } footer: {
+                    if addressIsRequired { Text("Required by your server") }
+                }
+                Section {
                     Toggle("Remember for this server", isOn: $remember)
                 } footer: {
                     Text(rememberFooter)
@@ -67,9 +80,9 @@ struct LetInSheet: View {
             }
             .safeAreaInset(edge: .bottom) {
                 Button {
-                    let (request, duration, scope, remember) = (request, duration, scope, remember)
+                    let (request, duration, scope, bindAddress, remember) = (request, duration, scope, bindAddress, remember)
                     dismiss()
-                    Task { await model.approve(request, for: duration, scope: scope, remember: remember) }
+                    Task { await model.approve(request, for: duration, scope: scope, bindAddress: bindAddress, remember: remember) }
                 } label: {
                     Text("Let In").frame(maxWidth: .infinity)
                 }
@@ -86,11 +99,14 @@ struct LetInSheet: View {
 }
 
 private extension LetInSheet {
+    /// The server binds every session to the address itself: the choice is made, and shown as such.
+    var addressIsRequired: Bool { model.sessionBind == .address }
+
     /// What the switch does, said before it is used: what stays when it is off, what becomes of "Let In" when it is on (with the warning when that is everything).
     var rememberFooter: String {
         if !remember { return String(localized: "Only this time. Let In keeps using \(Format.summary(of: model.approvalDefaults, app: nil)).") }
         if scope == .all { return String(localized: "From now on, Let In lets browsers into every application behind this gate. Duration: \(Format.title(of: duration)).") }
-        return String(localized: "From now on, Let In uses \(Format.summary(of: ApprovalDefaults(duration: duration, scope: scope), app: nil)) for this server.")
+        return String(localized: "From now on, Let In uses \(Format.summary(of: ApprovalDefaults(duration: duration, scope: scope, bindAddress: bindAddress), app: nil)) for this server.")
     }
 
     /// Under "Only <app>": the host, and the id when it says more (the label is the server's; the id is what is signed).

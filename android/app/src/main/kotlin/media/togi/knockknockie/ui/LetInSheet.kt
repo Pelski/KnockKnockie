@@ -51,11 +51,12 @@ import media.togi.knockknockie.model.LetInDuration
 fun LetInSheet(
     request: GateRequest,
     initial: LetInDefaults,
-    onConfirm: (LetInDuration, ApprovalScope, Boolean) -> Unit,
+    addressRequired: Boolean,
+    onConfirm: (LetInDuration, ApprovalScope, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Expanded)) {
-        LetInChoice(request, onConfirm, onCancel = onDismiss, initial = initial)
+        LetInChoice(request, onConfirm, onCancel = onDismiss, initial = initial, addressRequired = addressRequired)
     }
 }
 
@@ -64,11 +65,13 @@ fun LetInSheet(
 @Composable
 fun LetInChoice(
     request: GateRequest,
-    onConfirm: (LetInDuration, ApprovalScope, Boolean) -> Unit,
+    onConfirm: (LetInDuration, ApprovalScope, Boolean, Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
     initial: LetInDefaults = LetInDefaults.Initial,
+    addressRequired: Boolean = false,
 ) {
+    var bindAddress by rememberSaveable { mutableStateOf(initial.bindAddress) }
     var scope by rememberSaveable { mutableStateOf(initial.scope) }
     var duration by rememberSaveable { mutableStateOf(initial.duration) }
     // Never on by itself: a one-off choice must not become what the next tap approves.
@@ -129,7 +132,27 @@ fun LetInChoice(
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp)
+                .padding(top = 8.dp)
+                .toggleable(value = bindAddress || addressRequired, enabled = !addressRequired, role = Role.Switch, onValueChange = { bindAddress = it })
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.let_in_bind), style = MaterialTheme.typography.bodyLarge)
+                val address = request.ip?.takeIf { it.isNotEmpty() }
+                if (address != null) {
+                    Text(address, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (addressRequired) {
+                    Text(stringResource(R.string.let_in_bind_required), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Switch(checked = bindAddress || addressRequired, onCheckedChange = null, enabled = !addressRequired)
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
                 .toggleable(value = keep, role = Role.Switch, onValueChange = { keep = it })
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -152,7 +175,7 @@ fun LetInChoice(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
-            Button(onClick = { onConfirm(duration, scope, keep) }) { Text(stringResource(R.string.action_let_in)) }
+            Button(onClick = { onConfirm(duration, scope, keep, bindAddress) }) { Text(stringResource(R.string.action_let_in)) }
         }
     }
 }

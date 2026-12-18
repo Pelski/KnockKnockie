@@ -51,7 +51,7 @@ enum Format {
     /// "1 hour · Grafana": how long and how far a plain "Let In" lets `app` in. `separator` is ", " where it is spoken.
     static func summary(of defaults: ApprovalDefaults, app: AppRef?, separator: String = " · ") -> String {
         let scope = defaults.scope == .app ? (app?.name ?? title(of: defaults.scope, app: nil)) : title(of: defaults.scope, app: app)
-        return [title(of: defaults.duration), scope].joined(separator: separator)
+        return [title(of: defaults.duration), scope, defaults.bindAddress ? String(localized: "This address") : nil].compactMap { $0 }.joined(separator: separator)
     }
 
     /// What a grant covers, in words: the application's name (its id when the server gave no name) or "Everything".

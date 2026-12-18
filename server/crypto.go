@@ -85,8 +85,13 @@ func apiMessage(keyID string, ts int64, nonce, method, pathQuery, bodyHex string
 
 func pairMessage(keyID, token string) string { return join("kk-pair-v1", keyID, token) }
 
-// decisionMessage covers what the owner is shown: host, address and code come from the server's own record.
-func decisionMessage(requestID, challenge, decision string, ttl int64, scope, appID, host, ip, code string) string {
+// decisionMessage covers what the owner is shown: host, address and code come from the server's own record. An
+// approval that binds the session to the visitor's address or network ("address", "network") is signed as v2, with
+// the binding as the last line; without one the message is v1, as before.
+func decisionMessage(requestID, challenge, decision string, ttl int64, scope, appID, host, ip, code, bind string) string {
+	if bind != "" {
+		return join("kk-decision-v2", requestID, challenge, decision, strconv.FormatInt(ttl, 10), scope, appID, host, ip, code, bind)
+	}
 	return join("kk-decision-v1", requestID, challenge, decision, strconv.FormatInt(ttl, 10), scope, appID, host, ip, code)
 }
 

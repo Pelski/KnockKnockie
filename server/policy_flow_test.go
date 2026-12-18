@@ -167,7 +167,7 @@ func TestScopeAllGrantsEverythingAndIsSigned(t *testing.T) {
 	// the scope is part of what was signed: approving "app" and sending "all" is refused
 	r := e.browser("198.51.100.8").knock("/")
 	body := map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 600, "scope": "all",
-		"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code))}
+		"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code, ""))}
 	if c, m := e.errorOf("POST", "/v1/decisions", body); c != 403 || m != "bad_signature" {
 		t.Errorf("scope swapped: %d %s", c, m)
 	}
@@ -236,7 +236,7 @@ func TestRemovingTheApproverRemovesItsGrantsOnly(t *testing.T) {
 	b.host = "wiki.example.com"
 	r := b.knock("/")
 	body := map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 3600, "scope": "app",
-		"signature": tablet.sign(decisionMessage(r.ID, r.Challenge, "approve", 3600, "app", r.AppID, r.Host, r.IP, r.Code))}
+		"signature": tablet.sign(decisionMessage(r.ID, r.Challenge, "approve", 3600, "app", r.AppID, r.Host, r.IP, r.Code, ""))}
 	req := e.signedRequest("POST", "/v1/decisions", []byte(mustJSON(body)), apiOpts{signer: tablet})
 	if rec := e.do(req); rec.Code != 200 {
 		t.Fatalf("tablet decision: %d %s", rec.Code, rec.Body.String())

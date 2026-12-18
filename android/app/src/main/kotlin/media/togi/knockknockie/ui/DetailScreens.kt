@@ -79,6 +79,7 @@ fun fieldText(field: DetailField, now: Instant, zone: ZoneId): String = when (va
     is FieldValue.Flag -> stringResource(if (value.value) R.string.yes else R.string.no)
     is FieldValue.OutcomeValue -> stringResource(value.outcome.labelRes)
     is FieldValue.ScopeValue -> stringResource(if (value.everything) R.string.scope_everything else R.string.scope_only_one_app)
+    is FieldValue.Bound -> stringResource(if (value.address) R.string.bound_address else R.string.bound_network, value.where)
     is FieldValue.CountryCode -> listOfNotNull(GateFormat.flag(value.code), countryName(value.code)).joinToString(" ")
 }
 

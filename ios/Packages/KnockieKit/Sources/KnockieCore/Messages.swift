@@ -14,9 +14,12 @@ public enum KnockMessage {
     }
 
     /// `kk-decision-v1`: covers what the owner sees (application, scope, host, address, code); the server rebuilds it from its own record.
+    /// With a `bind` it is `kk-decision-v2`, which has the binding as its last line; without, exactly v1.
     public static func decision(requestID: String, challenge: String, approve: Bool, ttlSeconds: Int, scope: ApprovalScope, appID: String, host: String, ip: String,
-                                code: String) -> String {
-        ["kk-decision-v1", requestID, challenge, approve ? "approve" : "deny", String(ttlSeconds), scope.rawValue, appID, host, ip, code].joined(separator: "\n")
+                                code: String, bind: SessionBind? = nil) -> String {
+        var lines = [bind == nil ? "kk-decision-v1" : "kk-decision-v2", requestID, challenge, approve ? "approve" : "deny", String(ttlSeconds), scope.rawValue, appID, host, ip, code]
+        if let bind { lines.append(bind.rawValue) }
+        return lines.joined(separator: "\n")
     }
 
     /// `kk-end-v1`: ends one session.

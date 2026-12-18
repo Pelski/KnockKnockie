@@ -14,7 +14,8 @@ object Messages {
 
     /**
      * What the owner sees (application, host, address, code) is what is signed. [appId] is always the request's own
-     * application id, also when the scope is "everything". A refusal is always scope "app" with a TTL of 0.
+     * application id, also when the scope is "everything". A refusal is always scope "app" with a TTL of 0. An approval
+     * that is bound ([bind], `"address"`) is the v2 message with the binding as its last line; a refusal never is.
      */
     fun decision(
         requestId: String,
@@ -26,10 +27,15 @@ object Messages {
         host: String,
         ip: String,
         code: String,
-    ): String = join(
-        "kk-decision-v1", requestId, challenge, if (approve) "approve" else "deny", (if (approve) ttlSeconds else 0).toString(),
-        (if (approve) scope else media.togi.knockknockie.api.ApprovalScope.App).wire, appId, host, ip, code,
-    )
+        bind: String? = null,
+    ): String {
+        val lines = listOf(
+            if (approve && bind != null) "kk-decision-v2" else "kk-decision-v1", requestId, challenge, if (approve) "approve" else "deny",
+            (if (approve) ttlSeconds else 0).toString(),
+            (if (approve) scope else media.togi.knockknockie.api.ApprovalScope.App).wire, appId, host, ip, code,
+        )
+        return join(*(if (approve && bind != null) lines + bind else lines).toTypedArray())
+    }
 
     /** Takes a refusal back: signed over the refused request's own challenge. */
     fun undo(requestId: String, challenge: String): String = join("kk-undo-v1", requestId, challenge)

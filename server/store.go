@@ -82,8 +82,9 @@ type request struct {
 	Undone     bool      `json:"undone,omitempty"`    // a refusal that was taken back
 	UndoneAt   time.Time `json:"undoneAt,omitempty"`
 	UndoneBy   string    `json:"undoneBy,omitempty"`
-	Scope      string    `json:"scope"`      // "app" or "all", once decided
-	SessionRef string    `json:"sessionRef"` // the session the browser already had when it knocked: the approval adds a grant to it
+	Scope      string    `json:"scope"`          // "app" or "all", once decided
+	SessionRef string    `json:"sessionRef"`     // the session the browser already had when it knocked: the approval adds a grant to it
+	Bind       string    `json:"bind,omitempty"` // what the approval bound its session to by itself (network, address), on top of the settings
 }
 
 type session struct {
@@ -102,8 +103,19 @@ type session struct {
 	Grants     []grant   `json:"grants"` // what this session lets in; the cookie is the same for all of them
 	LastHost   string    `json:"lastHost"`
 	LastPath   string    `json:"lastPath"`
-	Requests   int       `json:"requests"` // gated requests this session has let through
+	Requests   int       `json:"requests"`         // gated requests this session has let through
+	Bind       string    `json:"bind,omitempty"`   // what its approvals bound it to by themselves (network, address); the settings may bind it more
+	BindIP     string    `json:"bindIp,omitempty"` // the address a binding compares with, when not IP (an approval that bound an older session)
 	reportedAt time.Time
+}
+
+// anchor is where the session was let in: what a binding compares a browser with.
+func (x *session) anchor() where {
+	ip := x.IP
+	if x.BindIP != "" {
+		ip = x.BindIP
+	}
+	return where{IP: ip, Country: x.Country, UA: x.UserAgent}
 }
 
 // grant lets a browser's session into one application ("*": every gated application) until it expires.
@@ -500,6 +512,16 @@ func (s *store) viewTicket(ticketNonce string, in clientInfo) ticketView {
 	case r.State == "denied" && !r.Undone:
 		return ticketView{Kind: viewDenied, ReqID: r.ID}
 	case r.State == "approved" && !r.Consumed && !r.Withdrawn && now.Before(r.DecidedAt.Add(s.eff().Limits.CollectTTL)):
+		// A bound approval is collected only where the knock came from: a ticket cookie carried elsewhere gets nothing.
+		guard := s.eff().Guard
+		if why := guard.mismatch(r.Bind, where{IP: r.IP, Country: r.Country, UA: r.UserAgent}, where{IP: in.IP, Country: in.Country, UA: in.UA}); why != "" {
+			s.log.log("collect_refused", "id", r.ID, "reason", why, "ip", in.IP)
+			if guard.Mismatch == mismatchEnd {
+				r.Withdrawn = true
+				s.mark(fRequests, true)
+			}
+			return ticketView{}
+		}
 		r.Consumed = true
 		token := randToken()
 		ttl := time.Duration(r.TTLSeconds) * time.Second
@@ -507,7 +529,7 @@ func (s *store) viewTicket(ticketNonce string, in clientInfo) ticketView {
 		// A browser that already had a session when it knocked keeps it: the approval adds a grant. Which session is
 		// the server's own record from the press (the ticket names nothing), so a visitor cannot widen another one.
 		if base := s.sessions[r.SessionRef]; r.SessionRef != "" && base != nil && base.live(now) {
-			sess = s.addGrant(base, r, token, now, ttl)
+			sess = s.addGrant(base, r, token, in, now, ttl)
 			ttl = sess.ExpiresAt.Sub(now)
 		} else {
 			sess = s.createSession(r, token, in, now, ttl)
@@ -536,6 +558,7 @@ func (s *store) createSession(r *request, token string, in clientInfo, now time.
 		Host: in.Host, IP: in.IP, Country: cleanText(in.Country, 8), UserAgent: cleanText(in.UA, maxUALen),
 		CreatedAt: now, ExpiresAt: now.Add(ttl), LastSeenAt: now, LastIP: in.IP, reportedAt: now,
 		Grants: []grant{{App: grantApp(r), ExpiresAt: now.Add(ttl), RequestID: r.ID, ApprovedBy: r.DecidedBy}},
+		Bind:   tighter("", r.Bind),
 	}
 	s.sessions[sess.ID] = sess
 	s.byToken[sess.TokenHash] = sess
@@ -599,7 +622,12 @@ func (x *session) latest() time.Time {
 
 // addGrant adds the approval's grant to a session the browser already had. The cookie value is renewed (so its
 // lifetime can follow the longest grant); the old value stops working.
-func (s *store) addGrant(sess *session, r *request, token string, now time.Time, ttl time.Duration) *session {
+//
+// An approval that binds by itself binds the whole session (one cookie, one place), to where this knock came from.
+func (s *store) addGrant(sess *session, r *request, token string, in clientInfo, now time.Time, ttl time.Duration) *session {
+	if bindRank(r.Bind) > bindRank(sess.Bind) {
+		sess.Bind, sess.BindIP = r.Bind, in.IP
+	}
 	app := grantApp(r)
 	kept := sess.Grants[:0:0]
 	for _, g := range sess.Grants {
@@ -648,8 +676,10 @@ func (s *store) markRevoked(requestID string) {
 	}
 }
 
-// touchSession validates a session cookie value and records the sighting.
-func (s *store) touchSession(token, ip, appID string, shared bool, host, path string) (covered bool, sessionID string) {
+// touchSession validates a session cookie value and records the sighting. A session idle for longer than the idle
+// limit ends. A session used from where its binding does not allow is refused, and ended unless the settings say
+// refuse: neither gives a session id back, so a knock from there makes a new session instead of adding to this one.
+func (s *store) touchSession(token string, at where, appID string, shared bool, host, path string) (covered bool, sessionID string) {
 	h := sha256hex(token)
 	s.lock()
 	defer s.unlock()
@@ -658,11 +688,22 @@ func (s *store) touchSession(token, ip, appID string, shared bool, host, path st
 	if sess == nil || !sess.live(now) {
 		return false, ""
 	}
+	guard := s.eff().Guard
+	if guard.Idle > 0 && now.Sub(sess.LastSeenAt) > guard.Idle {
+		s.endSession(sess, "idle")
+		return false, ""
+	}
+	if why := guard.mismatch(sess.Bind, sess.anchor(), at); why != "" {
+		if guard.Mismatch == mismatchEnd {
+			s.endSession(sess, why)
+		} // refuse: the request goes on as one without a session, and its refusal is in the history
+		return false, ""
+	}
 	if !sess.covers(appID, shared, now) {
 		return false, sess.ID // a session, but not for this application: the browser may knock to add a grant
 	}
 	sess.LastSeenAt = now
-	sess.LastIP = ip
+	sess.LastIP = at.IP
 	if path != "" { // empty: a request the history does not describe (a press under the reserved prefix)
 		sess.LastHost, sess.LastPath = cleanText(host, 253), cleanText(path, maxPathLen)
 	}
@@ -770,7 +811,7 @@ func (a actor) verifies(msg, sig string) bool { return a.Pub == nil || verifySig
 
 // decide applies a decision of an actor. The signature covers what the owner was shown (host, address, code),
 // rebuilt here from the record, never taken from the caller.
-func (s *store) decide(a actor, reqID, decision string, ttl int64, scope, sig string) (request, string) {
+func (s *store) decide(a actor, reqID, decision string, ttl int64, scope, bind, sig string) (request, string) {
 	s.lock()
 	defer s.unlock()
 	if !s.actorOK(a) { // unpaired since the call was authenticated
@@ -780,10 +821,11 @@ func (s *store) decide(a actor, reqID, decision string, ttl int64, scope, sig st
 	if r == nil {
 		return request{}, errUnknownRequest
 	}
-	if decision != "approve" && decision != "deny" || scope != scopeApp && scope != scopeAll {
+	if decision != "approve" && decision != "deny" || scope != scopeApp && scope != scopeAll ||
+		bind != "" && (decision != "approve" || bindRank(bind) < 1) {
 		return request{}, errBadRequest
 	}
-	if !a.verifies(decisionMessage(r.ID, r.Challenge, decision, ttl, scope, r.AppID, r.Host, r.IP, r.Code), sig) {
+	if !a.verifies(decisionMessage(r.ID, r.Challenge, decision, ttl, scope, r.AppID, r.Host, r.IP, r.Code, bind), sig) {
 		return request{}, errBadSignature
 	}
 	now := s.now()
@@ -794,7 +836,7 @@ func (s *store) decide(a actor, reqID, decision string, ttl int64, scope, sig st
 	case "expired":
 		return request{}, errExpired
 	}
-	r.DecidedAt, r.DecidedBy, r.Scope = now, a.KeyID, scope
+	r.DecidedAt, r.DecidedBy, r.Scope, r.Bind = now, a.KeyID, scope, bind
 	if decision == "approve" {
 		secs := min(max(ttl, int64(s.eff().Limits.MinSession/time.Second)), int64(s.eff().Limits.MaxSession/time.Second))
 		r.TTLSeconds = secs
@@ -805,15 +847,19 @@ func (s *store) decide(a actor, reqID, decision string, ttl int64, scope, sig st
 		s.capDenied(now)
 	}
 	s.mark(fRequests, false)
-	s.log.log("request_decided", "id", r.ID, "state", r.State, "by", a.KeyID, "scope", scope)
+	s.log.log("request_decided", "id", r.ID, "state", r.State, "by", a.KeyID, "scope", scope, "bind", bind)
 	state := "approved"
 	if decision == "deny" {
 		state = "denied"
 	}
-	s.fire("request.decided", map[string]any{
+	ev := map[string]any{
 		"requestId": r.ID, "host": r.Host, "app": r.appRef(), "state": state, "scope": scope,
 		"decidedBy": a.KeyID, "decidedAt": iso(now),
-	})
+	}
+	if bind != "" {
+		ev["bind"] = bind
+	}
+	s.fire("request.decided", ev)
 	return *r, ""
 }
 
@@ -1329,9 +1375,12 @@ func (s *store) sweep() {
 			s.dropRequest(r)
 		}
 	}
+	idle := s.eff().Guard.Idle
 	for _, sess := range s.sessions {
 		if !sess.live(now) {
 			s.endSession(sess, "expired")
+		} else if idle > 0 && now.Sub(sess.LastSeenAt) > idle {
+			s.endSession(sess, "idle")
 		}
 	}
 	for id, a := range s.attempts {

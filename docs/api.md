@@ -161,7 +161,7 @@ curl -sN -H "Authorization: Bearer $KK_KEY" $KK/api/v1/events
 
 ### `POST /api/v1/decisions`
 
-Body: `{ "requestId", "decision": "approve"|"deny", "ttlSeconds", "scope": "app"|"all", "keyId"?, "signature"? }`. The answer is `{ "request": … }`.
+Body: `{ "requestId", "decision": "approve"|"deny", "ttlSeconds", "scope": "app"|"all", "bind"?, "keyId"?, "signature"? }`. The answer is `{ "request": … }`.
 
 **With an `approve` key**, send neither `keyId` nor `signature`:
 
@@ -172,6 +172,8 @@ curl -s -H "Authorization: Bearer $APPROVE_KEY" -H 'Content-Type: application/js
 # {"request":{ … "state":"approved","decidedBy":"key:d03bc208174c","app":{"id":"grafana","name":"Grafana"},"scope":"app"}}
 ```
 
+`bind` (`"address"` or `"network"`, approvals only) makes the session work only from where this knock came from: the IPv4 address
+(`network`: its /24) or the IPv6 /64. The settings can bind every session anyway ([configuration.md](configuration.md#session-binding-settings)).
 `scope` `app` lets the browser into the request's app only, `all` into every gated app (a block rule still wins). For a deny send scope
 `app` and `ttlSeconds` `0`. `ttlSeconds` is clamped to `min_session` and `max_session`, and an approval answers with the
 duration it gave: `{"request":{ … },"ttlSeconds":300}`. A second decision is `409 already_decided`; an
@@ -191,6 +193,22 @@ kk-decision-v1
 <host>
 <ip>
 <code>
+```
+
+and an approval with `bind` signs `kk-decision-v2` instead: the same lines and the binding as the last one,
+
+```
+kk-decision-v2
+<requestId>
+<challenge>
+approve
+<ttlSeconds>
+<app|all>
+<appId>
+<host>
+<ip>
+<code>
+<network|address>
 ```
 
 where `<appId>` is always the request's own `app.id` (also for scope `all` and for a deny), and the signature is ECDSA P-256 over SHA-256 of

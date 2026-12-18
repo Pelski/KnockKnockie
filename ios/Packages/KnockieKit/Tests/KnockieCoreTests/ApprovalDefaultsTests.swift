@@ -50,6 +50,30 @@ struct ApprovalDefaultsTests {
         #expect(restarted.servers[0].approvalDefaults == saved)
     }
 
+    @Test func bindingToTheAddressIsSignedSentRememberedAndShownOnTheSession() async {
+        let world = await World.paired()
+        world.server.knock(ip: "198.51.100.7")
+        await world.model.refresh()
+        await world.model.approve(world.model.pending[0], for: .hour, bindAddress: true, remember: true)
+        #expect(world.server.decisions.count == 1, "the fake verifies the v2 signature")
+        #expect(world.model.sessions[0].bind == .address && world.model.sessions[0].bindIP == "198.51.100.7")
+        #expect(world.model.approvalDefaults == ApprovalDefaults(duration: .hour, scope: .app, bindAddress: true))
+        #expect(world.approvalDefaults.load(for: world.model.id).bindAddress)
+        #expect(ApprovalDefaults.standard.bindAddress == false)
+    }
+
+    @Test func theBindingIsOptionalOnTheWireAndAnAddressNetworkIsFormatted() throws {
+        let json = #"{"serverName":"s","device":{"name":"d","approve":true},"sessions":[{"id":"a","challenge":"c","createdAt":"2026-01-01T00:00:00Z","bind":"address","bindIp":"198.51.100.7"}]}"#
+        let state = try WireCoding.decoder().decode(ServerState.self, from: Data(json.utf8))
+        #expect(state.sessionBind == nil && state.sessions[0].bind == .address && state.sessions[0].bindIP == "198.51.100.7")
+        #expect(SessionBind.network(of: "198.51.100.7") == "198.51.100.0/24")
+        #expect(SessionBind.network(of: "2001:db8:1:2:aaaa:bbbb:cccc:dddd") == "2001:db8:1:2::/64")
+        #expect(SessionBind.network(of: "2001:db8::5") == "2001:db8::/64")
+        #expect(SessionBind.network(of: "nonsense") == nil)
+        let body = String(decoding: try WireCoding.encoder().encode(DecisionInput(requestID: "r", approve: true, ttlSeconds: 60, scope: .app, signature: "s")), as: UTF8.self)
+        #expect(!body.contains("bind"))
+    }
+
     @Test func nothingIsRememberedWhenThePersonIsNotPresentOrTheServerDoesNotTakeIt() async {
         let world = await World.paired()
         let request = world.server.knock()

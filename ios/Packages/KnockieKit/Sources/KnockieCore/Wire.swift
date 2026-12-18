@@ -101,6 +101,36 @@ public struct AppRef: Codable, Sendable, Hashable {
     public func showsID(host: String) -> Bool { id != name && id != host }
 }
 
+/// Where a session works from: the same network as the knock, the same address, or anywhere.
+public enum SessionBind: String, WireEnum, Sendable, Hashable, CaseIterable {
+    case off, network, address
+    public static var fallback: SessionBind { .off }
+
+    /// "198.51.100.0/24" for an IPv4 address, "2001:db8:1:2::/64" for an IPv6 one; nil when `ip` is neither.
+    public static func network(of ip: String) -> String? {
+        if !ip.contains(":") {
+            let octets = ip.split(separator: ".", omittingEmptySubsequences: false)
+            guard octets.count == 4, octets.allSatisfy({ UInt8($0) != nil }) else { return nil }
+            return octets.prefix(3).joined(separator: ".") + ".0/24"
+        }
+        var text = ip
+        if let zone = text.firstIndex(of: "%") { text = String(text[..<zone]) }
+        let halves = text.components(separatedBy: "::")
+        guard halves.count <= 2 else { return nil }
+        let head = halves[0].isEmpty ? [] : halves[0].split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+        let tail = halves.count == 2 && !halves[1].isEmpty ? halves[1].split(separator: ":", omittingEmptySubsequences: false).map(String.init) : []
+        let missing = 8 - head.count - tail.count
+        guard halves.count == 2 ? missing >= 1 : missing == 0 else { return nil }
+        let groups = head + Array(repeating: "0", count: halves.count == 2 ? missing : 0) + tail
+        let values = groups.compactMap { UInt16($0, radix: 16) }
+        guard values.count == 8 else { return nil }
+        var prefix = values.prefix(4).map { String($0, radix: 16) }
+        while prefix.last == "0" { prefix.removeLast() }
+        // The /64 is the first four groups; trailing zero groups collapse to "::".
+        return prefix.joined(separator: ":") + "::/64"
+    }
+}
+
 /// What an approval covers.
 public enum ApprovalScope: String, Codable, Sendable, Hashable, CaseIterable {
     /// Only the application the request was for
@@ -140,10 +170,12 @@ public struct KnockRequest: Codable, Identifiable, Sendable, Hashable {
     public var letInBefore: Bool?
     /// A refusal that was taken back
     public var undone: Bool?
+    /// What the approval asked for, once approved with a binding
+    public var bind: SessionBind?
 
     public init(id: String, challenge: String, code: String, state: State = .pending, host: String, app: AppRef? = nil, path: String? = nil, ip: String? = nil,
                 country: String? = nil, userAgent: String? = nil, client: Client? = nil, createdAt: Date, expiresAt: Date, decidedAt: Date? = nil,
-                decidedBy: String? = nil, scope: ApprovalScope? = nil, attemptsFromAddress: Int? = nil, letInBefore: Bool? = nil, undone: Bool? = nil) {
+                decidedBy: String? = nil, scope: ApprovalScope? = nil, attemptsFromAddress: Int? = nil, letInBefore: Bool? = nil, undone: Bool? = nil, bind: SessionBind? = nil) {
         self.id = id
         self.challenge = challenge
         self.code = code
@@ -163,6 +195,7 @@ public struct KnockRequest: Codable, Identifiable, Sendable, Hashable {
         self.attemptsFromAddress = attemptsFromAddress
         self.letInBefore = letInBefore
         self.undone = undone
+        self.bind = bind
     }
 }
 
@@ -219,10 +252,13 @@ public struct KnockSession: Codable, Identifiable, Sendable, Hashable {
     public var requests: Int?
     /// Who let it in: the name of the device or key
     public var approvedBy: String?
+    /// What is in force for it, when it is bound, and the address it is bound to
+    public var bind: SessionBind?
+    public var bindIP: String?
 
     public init(id: String, challenge: String, requestID: String? = nil, host: String? = nil, ip: String? = nil, country: String? = nil, client: Client? = nil,
                 createdAt: Date, grants: [Grant], lastSeenAt: Date? = nil, lastIP: String? = nil, lastHost: String? = nil, lastPath: String? = nil, requests: Int? = nil,
-                approvedBy: String? = nil) {
+                approvedBy: String? = nil, bind: SessionBind? = nil, bindIP: String? = nil) {
         self.id = id
         self.challenge = challenge
         self.requestID = requestID
@@ -238,6 +274,8 @@ public struct KnockSession: Codable, Identifiable, Sendable, Hashable {
         self.lastPath = lastPath
         self.requests = requests
         self.approvedBy = approvedBy
+        self.bind = bind
+        self.bindIP = bindIP
     }
 
     /// When the last of its grants runs out.
@@ -260,11 +298,13 @@ public struct KnockSession: Codable, Identifiable, Sendable, Hashable {
         lastPath = try container.decodeIfPresent(String.self, forKey: .lastPath)
         requests = try container.decodeIfPresent(Int.self, forKey: .requests)
         approvedBy = try container.decodeIfPresent(String.self, forKey: .approvedBy)
+        bind = try container.decodeIfPresent(SessionBind.self, forKey: .bind)
+        bindIP = try container.decodeIfPresent(String.self, forKey: .bindIP)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, challenge, host, ip, country, client, createdAt, grants, lastSeenAt, lastHost, lastPath, requests, approvedBy
-        case requestID = "requestId", lastIP = "lastIp"
+        case id, challenge, host, ip, country, client, createdAt, grants, lastSeenAt, lastHost, lastPath, requests, approvedBy, bind
+        case requestID = "requestId", lastIP = "lastIp", bindIP = "bindIp"
     }
 }
 
@@ -404,14 +444,18 @@ public struct ServerState: Codable, Sendable, Hashable {
     public var entries: [LogEntry]
     /// The addresses that are blocked now because their knock was refused
     public var blocked: [BlockedAddress]
+    /// The binding the server applies to every session; absent from an older server (nothing is bound)
+    public var sessionBind: SessionBind?
 
-    public init(serverName: String, device: DeviceInfo, pending: [KnockRequest] = [], sessions: [KnockSession] = [], entries: [LogEntry] = [], blocked: [BlockedAddress] = []) {
+    public init(serverName: String, device: DeviceInfo, pending: [KnockRequest] = [], sessions: [KnockSession] = [], entries: [LogEntry] = [], blocked: [BlockedAddress] = [],
+                sessionBind: SessionBind? = nil) {
         self.serverName = serverName
         self.device = device
         self.pending = pending
         self.sessions = sessions
         self.entries = entries
         self.blocked = blocked
+        self.sessionBind = sessionBind
     }
 
     public init(from decoder: any Decoder) throws {
@@ -422,9 +466,10 @@ public struct ServerState: Codable, Sendable, Hashable {
         sessions = container.decodeLossy(KnockSession.self, forKey: .sessions)
         entries = container.decodeLossy(LogEntry.self, forKey: .entries)
         blocked = container.decodeLossy(BlockedAddress.self, forKey: .blocked)
+        sessionBind = try? container.decodeIfPresent(SessionBind.self, forKey: .sessionBind)
     }
 
-    private enum CodingKeys: String, CodingKey { case serverName, device, pending, sessions, entries, blocked }
+    private enum CodingKeys: String, CodingKey { case serverName, device, pending, sessions, entries, blocked, sessionBind }
 }
 
 /// `POST /v1/pair`
@@ -530,8 +575,11 @@ public struct DecisionInput: Codable, Sendable, Hashable {
     public var ttlSeconds: Int
     public var scope: ApprovalScope
     public var signature: String
+    /// The binding the person chose; only for an approval
+    public var bind: SessionBind?
 
-    public init(requestID: String, approve: Bool, ttlSeconds: Int, scope: ApprovalScope, signature: String) {
+    public init(requestID: String, approve: Bool, ttlSeconds: Int, scope: ApprovalScope, signature: String, bind: SessionBind? = nil) {
+        self.bind = bind
         self.requestID = requestID
         self.approve = approve
         self.ttlSeconds = ttlSeconds
@@ -540,7 +588,7 @@ public struct DecisionInput: Codable, Sendable, Hashable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case requestID = "requestId", decision, ttlSeconds, scope, signature
+        case requestID = "requestId", decision, ttlSeconds, scope, signature, bind
     }
 
     public init(from decoder: any Decoder) throws {
@@ -550,11 +598,13 @@ public struct DecisionInput: Codable, Sendable, Hashable {
         ttlSeconds = try container.decode(Int.self, forKey: .ttlSeconds)
         scope = try container.decode(ApprovalScope.self, forKey: .scope)
         signature = try container.decode(String.self, forKey: .signature)
+        bind = try container.decodeIfPresent(SessionBind.self, forKey: .bind)
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(requestID, forKey: .requestID)
+        try container.encodeIfPresent(bind, forKey: .bind)
         try container.encode(approve ? "approve" : "deny", forKey: .decision)
         try container.encode(ttlSeconds, forKey: .ttlSeconds)
         try container.encode(scope, forKey: .scope)

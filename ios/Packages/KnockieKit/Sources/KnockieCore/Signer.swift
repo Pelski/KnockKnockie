@@ -14,15 +14,17 @@ public struct KnockSigner: Sendable {
 
     /// `ip` is what the person saw; an unknown address is the empty string, as the server signs it.
     /// `appID` is the application of the request, whatever the scope: the owner signs the application they saw, and `scope` says how far the approval goes. A
-    /// refusal is always signed with scope `app`.
+    /// refusal is always signed with scope `app`. `bind` is what the person chose for the approval; nil signs the v1 message.
     public func decision(requestID: String, challenge: String, approve: Bool, ttlSeconds: Int, scope: ApprovalScope = .app, appID: String, host: String, ip: String,
-                         code: String) throws -> DecisionInput {
+                         code: String, bind: SessionBind? = nil) throws -> DecisionInput {
         guard KnockMessage.isSignable(requestID, challenge, appID, host, ip, code) else { throw KnockFailure.other }
         let ttl = approve ? ttlSeconds : 0
         let scope = approve ? scope : .app
+        // A refusal never carries a binding.
+        let bind = approve ? bind : nil
         let message = KnockMessage.decision(requestID: requestID, challenge: challenge, approve: approve, ttlSeconds: ttl, scope: scope, appID: appID, host: host, ip: ip,
-                                            code: code)
-        return DecisionInput(requestID: requestID, approve: approve, ttlSeconds: ttl, scope: scope, signature: try key.signature(of: message))
+                                            code: code, bind: bind)
+        return DecisionInput(requestID: requestID, approve: approve, ttlSeconds: ttl, scope: scope, signature: try key.signature(of: message), bind: bind)
     }
 
     public func ending(sessionID: String, challenge: String) throws -> EndingInput {

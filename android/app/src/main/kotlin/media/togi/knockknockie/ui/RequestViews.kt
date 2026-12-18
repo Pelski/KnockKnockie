@@ -63,8 +63,8 @@ fun requestMeta(request: GateRequest): String =
 
 /** What a tap on "Let in" approves, in words: "1 hour · Only Grafana", or "1 hour · Everything". */
 @Composable
-fun letInSummary(request: GateRequest, defaults: LetInDefaults): String = stringResource(
-    R.string.let_in_summary,
+fun letInSummary(request: GateRequest, defaults: LetInDefaults, addressRequired: Boolean = false): String = stringResource(
+    if (defaults.bindAddress || addressRequired) R.string.let_in_summary_address else R.string.let_in_summary,
     stringResource(defaults.duration.labelRes),
     if (defaults.scope == ApprovalScope.All) stringResource(R.string.scope_everything) else request.app.name,
 )
@@ -76,7 +76,7 @@ fun LetInControl(request: GateRequest, state: ServerState, actions: ServerAction
     var open by remember(request.id) { mutableStateOf(false) }
     val busy = request.id in state.deciding
     val defaults = state.letInDefaults
-    val summary = letInSummary(request, defaults)
+    val summary = letInSummary(request, defaults, state.addressRequired)
     val everything = defaults.scope == ApprovalScope.All
     val options = stringResource(R.string.let_in_options)
     val colors = MaterialTheme.colorScheme
@@ -122,7 +122,7 @@ fun LetInControl(request: GateRequest, state: ServerState, actions: ServerAction
                 Text(stringResource(R.string.action_refuse))
             }
             Button(
-                onClick = { actions.onApprove(request, defaults.duration, defaults.scope) },
+                onClick = { actions.onApprove(request, defaults.duration, defaults.scope, bindAddress = defaults.bindAddress) },
                 enabled = !busy,
                 modifier = item.semantics { stateDescription = summary },
                 contentPadding = padding,
@@ -138,9 +138,10 @@ fun LetInControl(request: GateRequest, state: ServerState, actions: ServerAction
         LetInSheet(
             request,
             initial = defaults,
-            onConfirm = { duration, scope, remember ->
+            addressRequired = state.addressRequired,
+            onConfirm = { duration, scope, remember, bindAddress ->
                 open = false
-                actions.onApprove(request, duration, scope, remember)
+                actions.onApprove(request, duration, scope, remember, bindAddress)
             },
             onDismiss = { open = false },
         )

@@ -246,8 +246,13 @@ how long each waiting line shows. **Live previews** (the landing, waiting and re
 until you press *Save appearance*. See [customization.md](customization.md).
 
 **Limits.** Grouped: *Requests* (how long a request waits, how long an approval can be collected, the ticket lifetime, the per-address and global limits, the cool-down after a refusal,
-the shortest and longest session), *What is kept* (history and request retention and caps, the most sessions) and *Notification text* (the title and body templates with their
-placeholders). Changes apply to the next request.
+the shortest and longest session), *Sessions* (also *End when unused for*), *Session binding* (what every session is bound to: nothing, the network or the address, and
+optionally the country and the browser, and whether a session used from elsewhere ends or only that request is refused;
+[configuration.md](configuration.md#session-binding-settings)), *What is kept* (history and request retention and caps, the most sessions) and *Notification text* (the title and body templates with their
+placeholders). Changes apply to the next request; a binding applies to open sessions too.
+
+A waiting knock also has a choice *Anywhere* / *Only &lt;address&gt;* next to the scope: the second binds that approval's
+session to the visitor's address.
 
 **About.** The version, the listeners, the public URL, the cookie domain and, with an `admin` key, **what is fixed by the configuration** and a **Setup guide** section: every step with its state (done, to do, set up, not set up), each linking to `/guide/<step>`, and *Open it again*.
 

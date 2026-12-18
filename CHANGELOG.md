@@ -8,6 +8,21 @@ See [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+### Added
+
+- **Sessions can be bound to where the browser knocked from.** New settings, all off by default and on the console's
+  *Limits* page: `session_bind` (`off`, `network`: the IPv4 /24 or IPv6 /64, `address`: the IPv4 address or IPv6 /64),
+  `session_bind_country`, `session_bind_browser` (the exact User-Agent) and `session_mismatch` (`end`, the default: a
+  session used from elsewhere ends at once; `refuse`: only that request is refused). A bound approval is collected only
+  from where the knock came from. They apply at once, also to open sessions.
+- **Only from this address.** In Knockie on iOS and Android and in the console an approval can bind its own session to
+  the visitor's address, whatever the settings say. Such a decision is signed as `kk-decision-v2` (the binding is the last
+  line; see `server/WIRE.md`); a decision without it is unchanged. When the server binds every session to the address, the
+  apps show the switch on and locked. Bound sessions show what they are bound to in the apps and the console.
+- `session_idle` ends a session nobody has used for the given time (at least 15 minutes), whatever its approval said.
+- `session.ended` has new reasons: `idle`, `address changed`, `country changed`, `browser changed`; `request.decided` carries
+  `bind` when the approval bound its session.
+
 ## [2026.12.0] - 2026-12-18
 
 **Early access.** KnockKnockie is an extra checkpoint before your services, not a replacement for their authentication

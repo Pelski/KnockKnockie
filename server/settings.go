@@ -38,6 +38,15 @@ type limitsDoc struct {
 	MaxSession  string `json:"maxSession"`
 }
 
+// sessionsDoc is what every session is bound to (see binding.go).
+type sessionsDoc struct {
+	Bind        string `json:"bind"`        // off, network, address
+	BindCountry bool   `json:"bindCountry"` // the knock's country
+	BindBrowser bool   `json:"bindBrowser"` // the knock's exact User-Agent
+	OnMismatch  string `json:"onMismatch"`  // end, refuse
+	Idle        string `json:"idle"`        // off, or a duration of at least 15m
+}
+
 type retentionDoc struct {
 	EntriesRetention  string `json:"entriesRetention"`
 	MaxEntries        int    `json:"maxEntries"`
@@ -71,6 +80,7 @@ type settingsDoc struct {
 	DefaultAction string       `json:"defaultAction"`
 	BlockStatus   int          `json:"blockStatus"`
 	Limits        limitsDoc    `json:"limits"`
+	Sessions      sessionsDoc  `json:"sessions"` // empty in a document that predates it: keep the current one
 	Retention     retentionDoc `json:"retention"`
 	Push          pushDoc      `json:"push"`
 	Page          pageDoc      `json:"page"`
@@ -97,6 +107,7 @@ func (c *config) settingsDoc() settingsDoc {
 			IPLimit: c.Limits.IPLimit, IPWindow: fmtDuration(c.Limits.IPWindow), MinuteLimit: c.Limits.MinuteLimit, HourLimit: c.Limits.HourLimit,
 			DenyBlock: fmtDuration(c.Limits.DenyBlock), MinSession: fmtDuration(c.Limits.MinSession), MaxSession: fmtDuration(c.Limits.MaxSession),
 		},
+		Sessions: sessionsDoc{Bind: c.SessionBind, BindCountry: c.SessionBindCountry, BindBrowser: c.SessionBindBrowser, OnMismatch: c.SessionMismatch, Idle: c.SessionIdle},
 		Retention: retentionDoc{
 			EntriesRetention: fmtDuration(c.EntriesRetention), MaxEntries: c.MaxEntries, RequestsRetention: fmtDuration(c.RequestsRetention),
 			MaxRequests: c.MaxRequests, MaxSessions: c.MaxSessions,
@@ -148,6 +159,8 @@ func (c *config) applyDoc(d settingsDoc) []string {
 	dur("limits.minSession", d.Limits.MinSession, &c.Limits.MinSession)
 	dur("limits.maxSession", d.Limits.MaxSession, &c.Limits.MaxSession)
 	c.Limits.IPLimit, c.Limits.MinuteLimit, c.Limits.HourLimit = d.Limits.IPLimit, d.Limits.MinuteLimit, d.Limits.HourLimit
+	c.SessionBind, c.SessionBindCountry, c.SessionBindBrowser = d.Sessions.Bind, d.Sessions.BindCountry, d.Sessions.BindBrowser
+	c.SessionMismatch, c.SessionIdle = d.Sessions.OnMismatch, d.Sessions.Idle
 	dur("retention.entriesRetention", d.Retention.EntriesRetention, &c.EntriesRetention)
 	dur("retention.requestsRetention", d.Retention.RequestsRetention, &c.RequestsRetention)
 	c.MaxEntries, c.MaxRequests, c.MaxSessions = d.Retention.MaxEntries, d.Retention.MaxRequests, d.Retention.MaxSessions
@@ -176,6 +189,8 @@ var settingKeys = []struct{ path, key string }{
 	{"limits.pendingTtl", "pending_ttl"}, {"limits.collectTtl", "collect_ttl"}, {"limits.ticketTtl", "ticket_ttl"}, {"limits.ipLimit", "ip_limit"},
 	{"limits.ipWindow", "ip_window"}, {"limits.minuteLimit", "minute_limit"}, {"limits.hourLimit", "hour_limit"}, {"limits.denyBlock", "deny_block"},
 	{"limits.minSession", "min_session"}, {"limits.maxSession", "max_session"},
+	{"sessions.bind", "session_bind"}, {"sessions.bindCountry", "session_bind_country"}, {"sessions.bindBrowser", "session_bind_browser"},
+	{"sessions.onMismatch", "session_mismatch"}, {"sessions.idle", "session_idle"},
 	{"retention.entriesRetention", "entries_retention"}, {"retention.maxEntries", "max_entries"}, {"retention.requestsRetention", "requests_retention"},
 	{"retention.maxRequests", "max_requests"}, {"retention.maxSessions", "max_sessions"},
 	{"push.title", "push_title"}, {"push.body", "push_body"},
@@ -249,6 +264,7 @@ type effective struct {
 	PushBody          string
 	DefaultAction     string
 	BlockStatus       int
+	Guard             sessionGuard
 	Policy            *policy
 	Pages             *pages
 }
@@ -300,6 +316,7 @@ func buildEffective(base *config, doc settingsDoc, ignore map[string]bool) (*eff
 	if len(errs) > 0 {
 		return nil, errs
 	}
+	idle, _ := parseIdle(tmp.SessionIdle) // validated above
 	pol, perrs := compilePolicy(tmp.Rules, tmp.Apps, tmp.DefaultAction)
 	if len(perrs) > 0 {
 		return nil, perrs
@@ -312,6 +329,7 @@ func buildEffective(base *config, doc settingsDoc, ignore map[string]bool) (*eff
 		doc: doc, etag: etagOf(doc), Limits: tmp.Limits, EntriesRetention: tmp.EntriesRetention, RequestsRetention: tmp.RequestsRetention,
 		MaxEntries: tmp.MaxEntries, MaxRequests: tmp.MaxRequests, MaxSessions: tmp.MaxSessions, PushTitle: tmp.PushTitle, PushBody: tmp.PushBody,
 		DefaultAction: tmp.DefaultAction, BlockStatus: tmp.BlockStatus, Policy: pol,
+		Guard: sessionGuard{Bind: tmp.SessionBind, Country: tmp.SessionBindCountry, Browser: tmp.SessionBindBrowser, Mismatch: tmp.SessionMismatch, Idle: idle},
 		Pages: newPages(pageConfig{
 			Title: tmp.PageTitle, Lang: tmp.PageLang, Accent: tmp.PageAccent, Background: tmp.PageBackground, Text: tmp.PageText, Font: tmp.PageFont,
 			Landing: tmp.PageLanding, Refused: tmp.PageRefused, Waiting: tmp.PageWaiting, LineSeconds: tmp.PageLineSeconds, Logo: logo,
@@ -405,6 +423,9 @@ func (ss *settingsStore) load() error {
 	if f.Settings.Page.Refused == "" { // a file written before the refused page existed
 		f.Settings.Page.Refused = ss.base.PageRefused
 	}
+	if f.Settings.Sessions == (sessionsDoc{}) { // ... or before sessions could be bound
+		f.Settings.Sessions = ss.base.settingsDoc().Sessions
+	}
 	cfgDoc := ss.base.settingsDoc()
 	chk := f.Settings
 	overlay(&chk, &cfgDoc, ss.base.fixedPaths())
@@ -466,6 +487,9 @@ func (ss *settingsStore) put(etag string, doc settingsDoc) ([]string, error) {
 	}
 	if doc.Page.Refused == "" { // a client that predates the refused line keeps the current one
 		doc.Page.Refused = ss.eff().doc.Page.Refused
+	}
+	if doc.Sessions == (sessionsDoc{}) { // ... or the session bindings
+		doc.Sessions = ss.eff().doc.Sessions
 	}
 	cfgDoc := ss.base.settingsDoc()
 	fixed := ss.base.fixedPaths()

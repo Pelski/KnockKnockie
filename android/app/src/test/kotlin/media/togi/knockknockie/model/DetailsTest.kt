@@ -16,6 +16,16 @@ class DetailsTest {
     private fun value(fields: List<DetailField>, kind: FieldKind) = fields.first { it.kind == kind }.value
 
     @Test
+    fun aBoundSessionShowsOneBindingRowAndAnUnboundOneNone() {
+        assertFalse(FieldKind.Binding in kinds(Details.session(session())))
+        assertEquals(FieldValue.Bound(true, "198.51.100.7"), value(Details.session(session().copy(bind = "address", bindIp = "198.51.100.7")), FieldKind.Binding))
+        assertEquals(FieldValue.Bound(false, "198.51.100.0/24"), value(Details.session(session().copy(bind = "network", bindIp = "198.51.100.7")), FieldKind.Binding))
+        assertEquals(FieldValue.Bound(false, "2001:db8:1:2::/64"), value(Details.session(session().copy(bind = "network", bindIp = "2001:db8:1:2:aaaa:bbbb:cccc:dddd")), FieldKind.Binding))
+        assertEquals("2001:db8:0:0::/64", Details.network("2001:db8::1"))
+        assertFalse(FieldKind.Binding in kinds(Details.session(session().copy(bind = "network", bindIp = null))))
+    }
+
+    @Test
     fun aKnockFromAnOlderServerShowsOnlyWhatItSent() {
         val fields = Details.knock(request(ip = null).copy(path = null, country = null))
         assertEquals(setOf(FieldKind.Code, FieldKind.Application, FieldKind.Host, FieldKind.Created, FieldKind.Expires, FieldKind.Id), kinds(fields).toSet())

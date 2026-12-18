@@ -95,12 +95,13 @@ class VectorsTest {
     @Test
     fun decisionMessagesMatchForEveryScopeTheAppIdTheIpv6AndTheRefusal() {
         val names = cases.map { it.jsonObject }.filter { it.text("kind") == "decision" }.map { it.text("name") }
-        assertEquals(setOf("approve_app", "approve_all", "approve_named_app", "deny", "approve_ipv6"), names.toSet())
+        assertEquals(setOf("approve_app", "approve_all", "approve_named_app", "deny", "approve_ipv6", "approve_bind_address", "approve_bind_network_ipv6"), names.toSet())
         for (name in names) {
             val parts = case(name).parts()
             val message = Messages.decision(
                 parts.text("requestId"), parts.text("challenge"), parts.text("decision") == "approve", parts.getValue("ttlSeconds").jsonPrimitive.int,
                 scopeOf(parts.text("scope")), parts.text("appId"), parts.text("host"), parts.text("ip"), parts.text("code"),
+                parts["bind"]?.jsonPrimitive?.content,
             )
             assertEquals(name, case(name).text("message"), message)
         }
@@ -150,6 +151,13 @@ class VectorsTest {
             assertEquals("approve", body.decision)
             assertTrue(name, Verify.signature(body.signature, case(name).text("message"), publicKey))
         }
+        val bound = case("approve_bind_address").parts()
+        val boundBody = signer.decision(
+            bound.text("requestId"), bound.text("challenge"), true, bound.getValue("ttlSeconds").jsonPrimitive.int,
+            scopeOf(bound.text("scope")), bound.text("appId"), bound.text("host"), bound.text("ip"), bound.text("code"), bindAddress = true,
+        )
+        assertEquals("address", boundBody.bind)
+        assertTrue(Verify.signature(boundBody.signature, case("approve_bind_address").text("message"), publicKey))
         val deny = case("deny").parts()
         val refusal = signer.decision(deny.text("requestId"), deny.text("challenge"), false, 3600, ApprovalScope.All, deny.text("appId"), deny.text("host"), deny.text("ip"), deny.text("code"))
         assertEquals("app", refusal.scope)

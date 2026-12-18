@@ -48,6 +48,10 @@ type config struct {
 	ReservedPrefix, PassHeader                             string
 	Limits                                                 limits
 
+	// what a session is bound to (see sessionGuard)
+	SessionBind, SessionMismatch, SessionIdle string
+	SessionBindCountry, SessionBindBrowser    bool
+
 	EntriesRetention, RequestsRetention              time.Duration
 	MaxEntries, MaxRequests, MaxSessions, MaxDevices int
 
@@ -142,6 +146,11 @@ func (c *config) options() []opt {
 		{"deny_block", kDur, &c.Limits.DenyBlock, "30m", "How long an address that was refused cannot ask again."},
 		{"min_session", kDur, &c.Limits.MinSession, "5m", "Shortest session an approval can give."},
 		{"max_session", kDur, &c.Limits.MaxSession, "30d", "Longest session an approval can give."},
+		{"session_bind", kString, &c.SessionBind, "off", "What every session is bound to: off, network (the knock's IPv4 /24 or IPv6 /64) or address (the knock's IPv4 address, IPv6 /64). A session used from elsewhere stops working (see session_mismatch). An approval can also ask for the address binding by itself. Runtime setting."},
+		{"session_bind_country", kBool, &c.SessionBindCountry, "false", "Bind every session to the country the knock came from (needs country_header). Runtime setting."},
+		{"session_bind_browser", kBool, &c.SessionBindBrowser, "false", "Bind every session to the browser's exact User-Agent. A browser update changes it and ends the session. Runtime setting."},
+		{"session_mismatch", kString, &c.SessionMismatch, "end", "What a bound session used from elsewhere does: end (the session ends at once, for every place) or refuse (only that request is refused). Runtime setting."},
+		{"session_idle", kString, &c.SessionIdle, "off", "End a session nobody has used for this long (at least 15m), whatever its approval said; off for no limit. Runtime setting."},
 
 		{"entries_retention", kDur, &c.EntriesRetention, "14d", "How long refused attempts (history entries) are kept."},
 		{"max_entries", kInt, &c.MaxEntries, "2000", "Most history entries kept."},
@@ -642,6 +651,20 @@ func (c *config) validate() (errs, warns []string) {
 	l := c.Limits
 	if l.MinSession > l.MaxSession {
 		bad("min_session exceeds max_session")
+	}
+	if bindRank(c.SessionBind) < 0 {
+		bad("session_bind must be off, network or address, got %q", c.SessionBind)
+	}
+	switch c.SessionMismatch {
+	case mismatchEnd, mismatchRefuse:
+	default:
+		bad("session_mismatch must be end or refuse, got %q", c.SessionMismatch)
+	}
+	if _, ok := parseIdle(c.SessionIdle); !ok {
+		bad("session_idle must be off or a duration of at least 15m such as 12h or 3d, got %q", c.SessionIdle)
+	}
+	if c.SessionBindCountry && c.CountryHeader == "" {
+		warn("session_bind_country is on but country_header is empty: no country is known, so nothing is bound to one")
 	}
 	if l.PendingTTL > time.Hour {
 		warn("pending_ttl is over an hour: requests will wait a long time")

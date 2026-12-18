@@ -135,6 +135,7 @@ val AttemptsFilter.labelRes: Int
 @get:StringRes
 val FieldKind.labelRes: Int
     get() = when (this) {
+        FieldKind.Binding -> R.string.field_binding
         FieldKind.Code -> R.string.field_code
         FieldKind.Application -> R.string.field_application
         FieldKind.ApplicationId -> R.string.field_application_id

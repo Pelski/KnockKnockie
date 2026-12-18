@@ -95,6 +95,13 @@ func TestWriteVectors(t *testing.T) {
 	dec("approve_named_app", "approve", 3600, "app", "grafana", "stats.example.com", "198.51.100.7", "47")
 	dec("deny", "deny", 0, "app", "stats.example.com", "stats.example.com", "198.51.100.7", "47")
 	dec("approve_ipv6", "approve", 3600, "app", "id.example.com", "id.example.com", "2001:db8:8012:1010::82", "08")
+	// an approval bound to the visitor's address or network: v2, the binding last
+	decBind := func(name string, ttl int64, scope, appID, host, ip, code, bind string) vcase {
+		return add(name, "decision", map[string]any{"requestId": reqID, "challenge": challenge, "decision": "approve", "ttlSeconds": ttl, "scope": scope, "appId": appID, "host": host, "ip": ip, "code": code, "bind": bind},
+			fmt.Sprintf("kk-decision-v2\n%s\n%s\napprove\n%d\n%s\n%s\n%s\n%s\n%s\n%s", reqID, challenge, ttl, scope, appID, host, ip, code, bind))
+	}
+	decBind("approve_bind_address", 3600, "app", "grafana", "stats.example.com", "198.51.100.7", "47", "address")
+	decBind("approve_bind_network_ipv6", 28800, "all", "id.example.com", "id.example.com", "2001:db8:8012:1010::82", "08", "network")
 	add("end", "end", map[string]any{"sessionId": sessID, "challenge": sessChal},
 		fmt.Sprintf("kk-end-v1\n%s\n%s", sessID, sessChal))
 	add("end_grant", "end_grant", map[string]any{"sessionId": sessID, "challenge": sessChal, "appId": "grafana"},

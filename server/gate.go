@@ -409,7 +409,7 @@ func (g *gate) handle(w http.ResponseWriter, r *http.Request, page, statusOnly b
 		if reserved {
 			lastPath = "" // a press carries its token in the path: nothing under the reserved prefix is ever remembered
 		}
-		covered, sid := g.st.touchSession(c.Value, d.ip, appID, shared, d.host, lastPath)
+		covered, sid := g.st.touchSession(c.Value, where{IP: d.ip, Country: d.country, UA: in.UA}, appID, shared, d.host, lastPath)
 		if covered {
 			allow()
 			return

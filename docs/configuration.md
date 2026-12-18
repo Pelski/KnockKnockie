@@ -155,6 +155,34 @@ error that names the replacement.
 When a limit is hit the visitor sees the landing page again and nothing is sent to your phone. Only one request per address
 can be waiting at a time.
 
+## Session binding (settings)
+
+A session cookie works from anywhere unless you bind it. A bound session works only where the browser knocked from; a
+cookie that turns up anywhere else is a copied one, or the browser moved (another network, mobile data), and either way
+the browser can simply knock again from where it is. All of these are off by default, apply at once (to open sessions
+too) and are on the console's *Limits* page.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `session_bind` (setting) | `off` | What every session is bound to: `off`, `network` (the IPv4 /24 or IPv6 /64 of the knock) or `address` (the IPv4 address; for IPv6 the /64, because IPv6 privacy addresses change inside it every few hours). Whatever this says, an approval can bind its own session to the address (*Only from this address* in the apps and the console). |
+| `session_bind_country` (setting) | `false` | Also bind to the country of the knock. Needs `country_header`; a session whose knock had no country is not bound to one. |
+| `session_bind_browser` (setting) | `false` | Also bind to the browser's exact User-Agent. Updating the browser changes it, and the session ends. |
+| `session_mismatch` (setting) | `end` | What a bound session used from elsewhere does: `end` (the session ends at once, also where it was let in, and `session.ended` says why) or `refuse` (only that request is refused; the session keeps working where it was let in). |
+| `session_idle` (setting) | `off` | End a session nobody has used for this long (at least `15m`), whatever its approval said: an approval for 30 days with `session_idle: 12h` ends after a quiet half day. |
+
+A bound approval is also **collected** only from where the knock came from: a ticket cookie carried elsewhere before the
+browser collected gets nothing (with `end` the approval is withdrawn).
+
+Things to know before you bind:
+
+- The address is the one the gate sees, from `client_ip_header`. If that is wrong (every visitor is your proxy, or
+  `unknown`), binding does not protect anything, and an `unknown` address never matches: every bound session ends at once.
+  Check the `ip` of a `request_created` log line first.
+- A browser with both IPv4 and IPv6 may change family between requests. If yours do, bind to `network`, or give the
+  protected hosts one family.
+- Phones change addresses when they move between Wi-Fi and mobile data, and mobile carriers share and rotate IPv4
+  addresses (CGNAT). With `address` a phone on the move knocks more often; `network` is the gentler choice.
+
 ## Storage bounds (`max_devices` is bootstrap, the rest are settings)
 
 | Option | Default | Meaning |

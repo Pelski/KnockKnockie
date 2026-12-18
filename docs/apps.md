@@ -298,7 +298,9 @@ The screenshots use made-up data. They show iPhone; the Android app has the same
   time it gave differs from the one you chose. Keep *Only this application*
   for the narrowest grant. By default this is one host, but [apps](rules.md#apps) can group hosts or paths, and any
   live grant also opens [shared apps](rules.md#shared-apps). *Everything* covers every gated app under the cookie domain.
-  A `block` rule still wins. The choice is for this request unless you explicitly save it for future knocks on this
+  A `block` rule still wins. *Only from this address* makes the browser's session work only from the address it knocked
+  from (for IPv6, its /64): a copied cookie, or the same browser on another network, is turned away and the session ends.
+  When the server binds every session to the address anyway, the switch is on and cannot be turned off. The choice is for this request unless you explicitly save it for future knocks on this
   paired server. It does not change the notification buttons.
 - Check that the code in the app matches the dots on the visitor's screen before you let anyone in. That is the point of the
   code: it ties the request you see to the browser in front of the person who pressed.

@@ -536,7 +536,7 @@ func TestDecisionStatuses(t *testing.T) {
 	b := e.browser("198.51.100.7")
 	r := b.knock("/")
 	sign := func(decision string, ttl int64) string {
-		return e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, "app", r.AppID, r.Host, r.IP, r.Code))
+		return e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, "app", r.AppID, r.Host, r.IP, r.Code, ""))
 	}
 	post := func(m map[string]any) (int, string) { return e.errorOf("POST", "/v1/decisions", m) }
 
@@ -555,10 +555,10 @@ func TestDecisionStatuses(t *testing.T) {
 	}
 	// and what the owner saw: a signature over another code or host or address is no signature
 	for name, msg := range map[string]string{
-		"other code":      decisionMessage(r.ID, r.Challenge, "approve", 60, "app", r.AppID, r.Host, r.IP, "99"),
-		"other host":      decisionMessage(r.ID, r.Challenge, "approve", 60, "app", r.AppID, "evil.example.com", r.IP, r.Code),
-		"other ip":        decisionMessage(r.ID, r.Challenge, "approve", 60, "app", r.AppID, r.Host, "203.0.113.1", r.Code),
-		"other challenge": decisionMessage(r.ID, "AAAAAAAAAAAAAAAAAAAAAA", "approve", 60, "app", r.AppID, r.Host, r.IP, r.Code),
+		"other code":      decisionMessage(r.ID, r.Challenge, "approve", 60, "app", r.AppID, r.Host, r.IP, "99", ""),
+		"other host":      decisionMessage(r.ID, r.Challenge, "approve", 60, "app", r.AppID, "evil.example.com", r.IP, r.Code, ""),
+		"other ip":        decisionMessage(r.ID, r.Challenge, "approve", 60, "app", r.AppID, r.Host, "203.0.113.1", r.Code, ""),
+		"other challenge": decisionMessage(r.ID, "AAAAAAAAAAAAAAAAAAAAAA", "approve", 60, "app", r.AppID, r.Host, r.IP, r.Code, ""),
 	} {
 		if c, m := post(map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 60, "scope": "app", "signature": e.phone.sign(msg)}); c != 403 || m != "bad_signature" {
 			t.Errorf("%s: %d %s", name, c, m)
@@ -589,7 +589,7 @@ func TestDecisionStatuses(t *testing.T) {
 	b2 := e.browser("198.51.100.8")
 	r2 := b2.knock("/")
 	e.call("POST", "/v1/decisions", map[string]any{"requestId": r2.ID, "decision": "deny", "ttlSeconds": 0, "scope": "app",
-		"signature": e.phone.sign(decisionMessage(r2.ID, r2.Challenge, "deny", 0, "app", r2.AppID, r2.Host, r2.IP, r2.Code))}, &out)
+		"signature": e.phone.sign(decisionMessage(r2.ID, r2.Challenge, "deny", 0, "app", r2.AppID, r2.Host, r2.IP, r2.Code, ""))}, &out)
 	if out.Request.State != "denied" || out.Request.DecidedBy == nil || *out.Request.DecidedBy != e.phone.id || out.Request.DecidedAt == nil {
 		t.Errorf("answer: %+v", out.Request)
 	}
@@ -604,7 +604,7 @@ func TestDecisionAnswersEffectiveTTL(t *testing.T) {
 		r := e.browser(ip).knock("/")
 		var out map[string]any
 		if c := e.call("POST", "/v1/decisions", map[string]any{"requestId": r.ID, "decision": decision, "ttlSeconds": ttl, "scope": "app",
-			"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, "app", r.AppID, r.Host, r.IP, r.Code))}, &out); c != 200 {
+			"signature": e.phone.sign(decisionMessage(r.ID, r.Challenge, decision, ttl, "app", r.AppID, r.Host, r.IP, r.Code, ""))}, &out); c != 200 {
 			t.Fatalf("%s %d: %d", decision, ttl, c)
 		}
 		return out
@@ -643,7 +643,7 @@ func TestOnlyApproversDecide(t *testing.T) {
 		body map[string]any
 	}{
 		"decision": {"/v1/decisions", map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 600, "scope": "app",
-			"signature": reader.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code))}},
+			"signature": reader.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code, ""))}},
 		"ending":     {"/v1/endings", map[string]any{"sessionId": "11111111-1111-4111-8111-111111111111", "signature": "x"}},
 		"ending all": {"/v1/endings", map[string]any{"all": true, "timestamp": e.clk.Now().Unix(), "signature": reader.sign(endAllMessage(e.clk.Now().Unix()))}},
 	} {

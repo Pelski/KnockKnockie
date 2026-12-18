@@ -48,9 +48,14 @@ helps with.
    it is, otherwise the host: **by default every host is its own app and the app is as wide as the host**, so "only this app" is still every path of that
    host, and a path-based app ([rules.md](rules.md#apps)) is only as precise as your patterns. Take "everything" deliberately; if two of your hosts need
    different audiences, a different cookie domain and a separate gate is the strongest separation.
-2. **Sessions are bearer cookies.** They are not bound to a host, an address or a browser (the grants inside decide which apps they open). Whoever holds the cookie
-   value, from anywhere, is let in to what its grants cover until they expire or you end them. The address is recorded for you to look at, not enforced. The cookie is `HttpOnly`, `Secure`
-   and `SameSite=Lax`, and the server keeps only its hash.
+2. **Sessions are bearer cookies unless you bind them.** By default a session is not bound to an address or a browser (the grants inside decide which apps
+   they open): whoever holds the cookie value, from anywhere, is let in to what its grants cover until they expire or you end them. **Bind them**
+   ([configuration.md](configuration.md#session-binding-settings)): `session_bind` ties every session to the network or address it knocked from,
+   optionally also to the country and the exact browser, and an approval can ask for the address by itself (*Only from this address*). A copied
+   cookie used elsewhere is then refused and, by default, the session ends for everyone (`session.ended` with reason `address changed`, `country changed`
+   or `browser changed`). Binding narrows theft, it does not stop it: someone on the same network (the same NAT, the same IPv6 /64, a shared VPN exit)
+   passes, and a User-Agent is easy to copy. `session_idle` ends sessions nobody uses. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, and the
+   server keeps only its hash.
 3. **Every host under the cookie domain receives the cookie**, gated or not: your applications themselves (it is part of every request
    they get), and any ungated sibling subdomain. A compromised or careless application on any of them can read and replay it
    against every host (and app) its grants cover. Choose a cookie domain that contains only things you trust.
@@ -362,6 +367,8 @@ Each line answers one or more of the risks above (the numbers).
 - [ ] Every protected application is reachable only through the proxy (no published port, firewall, a separate network from the gate). (7)
 - [ ] The cookie domain contains only applications you trust; you choose "only this app" unless you mean "everything", and you know what an app is in your rules
       (by default a whole host); use separate cookie domains for separate audiences. The whole path from the browser is https (consider HSTS on the proxy). (1, 2, 3)
+- [ ] Sessions are bound (`session_bind` `network` or `address`, `session_mismatch` `end`) once you checked that the gate sees real visitor addresses, and
+      `session_idle` ends the ones nobody uses. (2)
 - [ ] No CDN or cache stores protected hosts or the gate's responses. (25)
 - [ ] The API host is routed to `api_listen` only through the proxy, `api_listen` is bound so nobody else reaches it, and `api_client_ip_header` is
       set. (13)

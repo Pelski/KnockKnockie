@@ -24,11 +24,13 @@ class GateSigner(private val key: DeviceKey, private val nowSeconds: () -> Long)
         host: String,
         ip: String,
         code: String,
+        bindAddress: Boolean = false,
     ): DecisionBody {
         val ttl = if (approve) ttlSeconds else 0
         val signedScope = if (approve) scope else ApprovalScope.App
-        val message = Messages.decision(requestId, challenge, approve, ttl, signedScope, appId, host, ip, code)
-        return DecisionBody(requestId, if (approve) "approve" else "deny", ttl, signedScope.wire, key.signature(message))
+        val bind = if (approve && bindAddress) "address" else null
+        val message = Messages.decision(requestId, challenge, approve, ttl, signedScope, appId, host, ip, code, bind)
+        return DecisionBody(requestId, if (approve) "approve" else "deny", ttl, signedScope.wire, key.signature(message), bind)
     }
 
     fun undo(requestId: String, challenge: String): UndoBody =

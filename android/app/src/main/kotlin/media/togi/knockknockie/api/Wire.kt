@@ -130,6 +130,8 @@ data class GateRequest(
     val letInBefore: Boolean? = null,
     /** The refusal of this request was taken back. */
     val undone: Boolean = false,
+    /** What an approval asked for: `"network"` or `"address"`; null when unbound or the server does not say. */
+    val bind: String? = null,
 )
 
 /** One approval inside a session: for one application, or (`app == "*"`) for everything. */
@@ -175,6 +177,10 @@ data class GateSession(
     val requests: Int? = null,
     /** The name of the device or key that approved the latest grant. */
     val approvedBy: String? = null,
+    /** What is in force for this session: `"network"` or `"address"`; null when not bound. */
+    val bind: String? = null,
+    /** The address the session is bound to; present when [bind] is. */
+    val bindIp: String? = null,
 )
 
 /** One line of the log of attempts (newest first). */
@@ -223,6 +229,8 @@ data class GateState(
     @Serializable(with = LossyEntries::class) val entries: List<GateEntry> = emptyList(),
     /** The addresses that cannot ask right now because their request was refused; each refusal can be taken back. */
     @Serializable(with = LossyBlocked::class) val blocked: List<BlockedAddress> = emptyList(),
+    /** The binding the server applies to every session: `"off"`, `"network"` or `"address"`; null from an older server. */
+    val sessionBind: String? = null,
 )
 
 /** An address that is blocked from asking after a refusal, until [until] or until the refusal is taken back. */
@@ -248,7 +256,7 @@ data class PairBody(val token: String, val name: String, val platform: String, v
 data class PairAnswer(val deviceId: String, val keyId: String, val approve: Boolean = false, val serverName: String = "")
 
 @Serializable
-data class DecisionBody(val requestId: String, val decision: String, val ttlSeconds: Int, val scope: String, val signature: String)
+data class DecisionBody(val requestId: String, val decision: String, val ttlSeconds: Int, val scope: String, val signature: String, val bind: String? = null)
 
 /** `POST /v1/undo`: takes a refusal back; answers with the request like a decision does ([DecisionAnswer]). */
 @Serializable

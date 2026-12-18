@@ -13,6 +13,7 @@ Lines are joined with `\n`, no trailing newline; signatures are raw `r||s`, base
 | Decision (**changed**) | `kk-decision-v1\n<requestId>\n<challenge>\n<approve\|deny>\n<ttlSeconds>\n<app\|all>\n<appId>\n<host>\n<ip>\n<code>` |
 | End one grant (**new**) | `kk-end-grant-v1\n<sessionId>\n<challenge>\n<appId\|*>` |
 | Take back a refusal (**new**) | `kk-undo-v1\n<requestId>\n<challenge>` |
+| Decision that binds the session (**new**) | `kk-decision-v2\n<requestId>\n<challenge>\napprove\n<ttlSeconds>\n<app\|all>\n<appId>\n<host>\n<ip>\n<code>\n<network\|address>` |
 
 Unchanged: API request, pairing proof, end one session (`kk-end-v1`), end all, pass.
 
@@ -26,6 +27,10 @@ Unchanged: API request, pairing proof, end one session (`kk-end-v1`), end all, p
   session or one is ended**, so a signature made earlier cannot end a grant that was given again later: always sign
   over the challenge of the session as last read (`Session.challenge` in `/v1/state`, refreshed after every change).
 - A configured app's id has no dot (a host's own name is the id of its implicit app); the implicit app id is the host.
+- `kk-decision-v2` is an approval that **binds its session** to where the browser knocked from: `address` (the IPv4 address, the
+  IPv6 /64) or `network` (IPv4 /24, IPv6 /64). It is the v1 message with the binding as an extra last line, used only when the
+  decision body carries `bind`; without `bind` the message is v1, unchanged. A deny never binds. Vectors:
+  `approve_bind_address`, `approve_bind_network_ipv6` (cases of kind `decision` whose parts have `bind`).
 
 ## 2. Device API (`X-KK-Auth`) changes
 
@@ -35,9 +40,13 @@ Unchanged: API request, pairing proof, end one session (`kk-end-v1`), end all, p
 Request  { id, challenge, code, state, host, path, ip, country, userAgent, client, createdAt, expiresAt,
            decidedAt, decidedBy,
            app: { id, name, shared? },           // always present, never null; shared: true only when the app is shared
-           scope: "app" | "all" | null }         // the scope of the decision once decided, else null
+           scope: "app" | "all" | null,          // the scope of the decision once decided, else null
+           bind?: "network" | "address" }        // what an approval bound its session to by itself
 Session  { id, challenge, requestId, host, ip, country, client, createdAt, expiresAt, lastSeenAt, lastIp,
-           grants: [ Grant ] }                   // 1..50 live grants; expiresAt = the latest grant expiry
+           grants: [ Grant ],                    // 1..50 live grants; expiresAt = the latest grant expiry
+           bind?: "network" | "address",         // in force: the stricter of the settings and the session's approvals
+           bindIp?: string }                     // with bind: the address, or the network in CIDR form
+State    { …, sessionBind: "off" | "network" | "address" }   // what the settings bind every session to; absent = off
 Grant    { app: "<appId>" | "*", appName: string | null, expiresAt, requestId, approvedBy }
 Entry    { id, kind, host, path, ip, country, client, count, at,
            app: { id, name, shared? } }          // always present
@@ -58,9 +67,20 @@ Entry    { id, kind, host, path, ip, country, client, count, at,
 
 ### Decisions
 
-`POST /v1/decisions` body: `{ requestId, decision, ttlSeconds, scope, signature }`; `scope` is `"app"` or `"all"` and is
-required (for a deny use `"app"`). Answer and errors as before: `{ request }`; 404 `unknown_request`, 409
-`already_decided`, 410 `expired`, 403 `not_approver` / `bad_signature`, 400 `bad_request` (also an unknown scope).
+`POST /v1/decisions` body: `{ requestId, decision, ttlSeconds, scope, bind?, signature }`; `scope` is `"app"` or `"all"` and is
+required (for a deny use `"app"`). `bind` (`"network"` or `"address"`, approvals only) binds the session the approval
+makes, or the one it adds a grant to, to where this knock came from; the signature is then over `kk-decision-v2`.
+Answer and errors as before: `{ request }`; 404 `unknown_request`, 409 `already_decided`, 410 `expired`, 403
+`not_approver` / `bad_signature`, 400 `bad_request` (also an unknown scope, an unknown binding, or a deny with `bind`).
+
+### Session binding
+
+What every session is bound to is a setting (`sessions` in the settings document: `bind` off/network/address,
+`bindCountry`, `bindBrowser`, `onMismatch` end/refuse, `idle`). A bound session used from elsewhere (another address or
+network, country, or User-Agent) is refused, and with `onMismatch: "end"` (the default) ended at once for everyone, with
+the session.ended reason `address changed`, `country changed` or `browser changed`. A bound approval is collected only from
+where the knock came from; with `end` a collection from elsewhere withdraws it. With `idle` a session nobody has used for
+that long ends (reason `idle`). The apps see the session disappear; nothing else changes for them.
 
 The server holds the asked `ttlSeconds` of an approval to `min_session`..`max_session` (the signature still covers the
 asked value). An approval's answer therefore also carries `ttlSeconds`: the duration actually given, in seconds. It is
@@ -208,7 +228,7 @@ environment), `payload_too_large` 413, `unsupported_media_type` 415, `rate_limit
 
 ### relay and approve
 
-- `POST /api/v1/decisions` body `{ requestId, decision, ttlSeconds, scope, keyId?, signature? }` → `{ request }`.
+- `POST /api/v1/decisions` body `{ requestId, decision, ttlSeconds, scope, bind?, keyId?, signature? }` → `{ request }`.
   - `relay`: `keyId` is a **paired device's** key id (it must be an approver) and `signature` that device's signature
     over the decision message (§1). Missing either: `403 signature_required`; unknown or non-approving device:
     `403 not_approver`; wrong signature: `403 bad_signature`. The integration only forwards what a device signed.
@@ -337,11 +357,12 @@ backoff (5 s, 15 s, 45 s, 2 min, 5 min) for at most 10 minutes. Redirects are no
 ```
 request.created  { requestId, challenge, code, host, path, ip, country, userAgent, client:{browser,system,device},
                    app:{id,name,shared?}, createdAt, expiresAt }
-request.decided  { requestId, host, app:{id,name,shared?}, state: "approved"|"denied", scope: "app"|"all"|null, decidedBy, decidedAt }
+request.decided  { requestId, host, app:{id,name,shared?}, state: "approved"|"denied", scope: "app"|"all"|null, bind?, decidedBy, decidedAt }
 request.expired  { requestId, host, app:{id,name,shared?}, expiresAt }
 session.created  { sessionId, requestId, host, ip, country, client, createdAt, expiresAt, grants:[Grant] }   // also when a grant is added to a session
                  // (requestId is the request that was just approved)
-session.ended    { sessionId, reason, app? }                                         // reason: expired|ended|ended by admin|replaced|approver removed|grant ended;
+session.ended    { sessionId, reason, app? }                                         // reason: expired|ended|ended by admin|replaced|approver removed|grant ended|
+                 // idle|address changed|country changed|browser changed;
                  // `app` (a grant's app id or "*") is present when only one grant ended and the session lives on
 device.paired    { deviceId, name, platform, keyId, approve }
 device.removed   { deviceId, keyId }

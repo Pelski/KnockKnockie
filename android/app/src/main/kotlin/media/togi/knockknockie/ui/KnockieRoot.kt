@@ -236,9 +236,9 @@ private fun rememberActions(model: ServerModel, onRefresh: () -> Unit): ServerAc
     val haptic = LocalHapticFeedback.current
     return remember(model) {
         object : ServerActions by model {
-            override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean) {
+            override fun onApprove(request: GateRequest, duration: LetInDuration, scope: ApprovalScope, remember: Boolean, bindAddress: Boolean) {
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                model.onApprove(request, duration, scope, remember)
+                model.onApprove(request, duration, scope, remember, bindAddress)
             }
 
             override fun onDeny(request: GateRequest) {

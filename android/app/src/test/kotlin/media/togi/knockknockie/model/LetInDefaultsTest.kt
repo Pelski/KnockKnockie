@@ -23,6 +23,16 @@ class LetInDefaultsTest {
     }
 
     @Test
+    fun theAddressBindingIsOffByDefaultAndSurvivesBeingStored() {
+        assertEquals(false, LetInDefaults.Initial.bindAddress)
+        assertEquals("3600:app", LetInDefaults.Initial.encode())
+        val bound = LetInDefaults(LetInDuration.Hours8, ApprovalScope.All, bindAddress = true)
+        assertEquals("28800:all:address", bound.encode())
+        assertEquals(bound, LetInDefaults.decode(bound.encode()))
+        assertEquals(LetInDefaults.Initial, LetInDefaults.decode("3600:app:network"))
+    }
+
+    @Test
     fun aValueThatIsNotExactlyWhatWasStoredIsTheInitialDefaultsNeverAHalfReadOne() {
         // A damaged or unknown value must not leave "everything" or a long duration behind.
         for (text in listOf("", "28800", "28800:", ":all", "28800:everything", "999:all", "abc:all", "28800:all:x", "28800 :all", " 28800:all", "all:28800", "-1:all", "28800:ALL")) {

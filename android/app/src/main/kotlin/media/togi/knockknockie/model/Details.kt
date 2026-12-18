@@ -10,7 +10,7 @@ enum class FieldKind {
     Code, Application, ApplicationId, Host, Path, Address, LastAddress, Country, Client, UserAgent,
     Attempts, LetInBefore, Outcome, Scope, Duration, DecidedBy, ApprovedBy, When, Created, Expires, DecidedAt, LastSeen,
     LastRequest, Requests, Count, Id,
-    BlockedUntil, UndoneAt, UndoneBy,
+    BlockedUntil, UndoneAt, UndoneBy, Binding,
 }
 
 /** The value of a row, still unformatted: texts are shown as they are, times as relative and absolute, and so on. */
@@ -22,6 +22,9 @@ sealed interface FieldValue {
     data class Flag(val value: Boolean) : FieldValue
     data class OutcomeValue(val outcome: media.togi.knockknockie.model.Outcome) : FieldValue
     data class ScopeValue(val everything: Boolean) : FieldValue
+
+    /** A session bound to where it was approved: to one [address], or to the [network] around [where] (already formatted). */
+    data class Bound(val address: Boolean, val where: String) : FieldValue
 
     /** A country code; the screen writes the flag and the country's name. */
     data class CountryCode(val code: String) : FieldValue
@@ -54,6 +57,30 @@ object Details {
         add(DetailField(FieldKind.Id, FieldValue.Text(request.id), request.id))
     }
 
+    private fun binding(session: GateSession): FieldValue.Bound? {
+        val ip = session.bindIp.nonEmpty() ?: return null
+        return when (session.bind) {
+            "address" -> FieldValue.Bound(address = true, where = ip)
+            "network" -> FieldValue.Bound(address = false, where = network(ip))
+            else -> null
+        }
+    }
+
+    /** The network an address is in, the way the server binds it: IPv4 /24, IPv6 /64. Anything else is shown as given. */
+    fun network(ip: String): String {
+        if ('/' in ip) return ip
+        val v4 = ip.split('.')
+        if (v4.size == 4 && v4.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { it.isDigit() } }) return "${v4[0]}.${v4[1]}.${v4[2]}.0/24"
+        if (':' !in ip) return ip
+        val halves = ip.split("::")
+        if (halves.size > 2) return ip
+        val head = halves[0].split(':').filter { it.isNotEmpty() }
+        val tail = if (halves.size == 2) halves[1].split(':').filter { it.isNotEmpty() } else emptyList()
+        val groups = if (halves.size == 2) head + List((8 - head.size - tail.size).coerceAtLeast(0)) { "0" } + tail else head
+        if (groups.size != 8 || groups.any { it.length > 4 || !it.all { c -> c.isLetterOrDigit() } }) return ip
+        return groups.take(4).joinToString(":") { it.trimStart('0').ifEmpty { "0" }.lowercase() } + "::/64"
+    }
+
     fun session(session: GateSession): List<DetailField> = buildList {
         add(DetailField(FieldKind.Host, FieldValue.Text(session.host), session.host))
         session.ip.nonEmpty()?.let { add(DetailField(FieldKind.Address, FieldValue.Text(it), it)) }
@@ -61,6 +88,7 @@ object Details {
         session.country.nonEmpty()?.let { add(DetailField(FieldKind.Country, FieldValue.CountryCode(it), it)) }
         session.client.summaryText()?.let { add(DetailField(FieldKind.Client, FieldValue.Text(it), it)) }
         session.approvedBy.nonEmpty()?.let { add(DetailField(FieldKind.ApprovedBy, FieldValue.Text(it))) }
+        binding(session)?.let { add(DetailField(FieldKind.Binding, it)) }
         add(DetailField(FieldKind.Created, FieldValue.Time(session.createdAt)))
         session.lastSeenAt?.let { add(DetailField(FieldKind.LastSeen, FieldValue.Time(it))) }
         session.lastHost.nonEmpty()?.let { host ->

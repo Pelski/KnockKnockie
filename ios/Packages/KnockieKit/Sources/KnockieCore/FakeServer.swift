@@ -270,11 +270,12 @@ public final class FakeServer: HTTPTransport, Sendable {
             guard request.state == .pending else { return error(409, "already_decided") }
             guard request.expiresAt > now() else { return error(410, "expired") }
             let message = KnockMessage.decision(requestID: request.id, challenge: request.challenge, approve: input.approve, ttlSeconds: input.approve ? input.ttlSeconds : 0,
-                                                scope: input.scope, appID: request.app.id, host: request.host, ip: request.ip ?? "", code: request.code)
+                                                scope: input.scope, appID: request.app.id, host: request.host, ip: request.ip ?? "", code: request.code, bind: input.bind)
             guard SignatureCheck.verify(input.signature, of: message, publicKey: device.publicKey) else { return error(403, "bad_signature") }
             request.state = input.approve ? .approved : .denied
             request.decidedAt = now()
             request.decidedBy = device.name
+            if input.approve { request.bind = input.bind }
             storage.requests[index] = request
             storage.decisions.append(Decision(requestID: request.id, approve: input.approve, ttlSeconds: input.ttlSeconds, scope: input.scope))
             if !input.approve {
@@ -298,11 +299,13 @@ public final class FakeServer: HTTPTransport, Sendable {
                 if let index = storage.sessions.firstIndex(where: { $0.host == request.host && $0.ip == request.ip }) {
                     storage.sessions[index].grants.removeAll { $0.app == grant.app }
                     storage.sessions[index].grants.append(grant)
+                    if input.bind == .address { storage.sessions[index].bind = .address; storage.sessions[index].bindIP = request.ip }
                     storage.sessions[index].challenge = Base64URL.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) }))
                 } else {
                     storage.sessions.append(KnockSession(id: UUID().uuidString.lowercased(), challenge: Base64URL.encode(Data((0..<16).map { _ in UInt8.random(in: 0...255) })),
                                                          requestID: request.id, host: request.host, ip: request.ip, country: request.country, client: request.client,
-                                                         createdAt: now(), grants: [grant]))
+                                                         createdAt: now(), grants: [grant], bind: input.bind == .address ? .address : nil,
+                                                         bindIP: input.bind == .address ? request.ip : nil))
                 }
             }
             return respond(200, DecisionAnswer(request: request, ttlSeconds: granted))

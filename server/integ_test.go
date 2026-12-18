@@ -183,7 +183,7 @@ func TestRelayKeyForwardsOnlyWhatADeviceSigned(t *testing.T) {
 	body := func(sig string) map[string]any {
 		return map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 600, "scope": "app", "keyId": e.phone.id, "signature": sig}
 	}
-	good := e.phone.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code))
+	good := e.phone.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code, ""))
 	var out errBody
 	if c := e.keyCall(relay, "POST", "/api/v1/decisions", map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 600, "scope": "app"}, &out); c != 403 || out.Error != "signature_required" {
 		t.Errorf("no keyId, no signature: %d %s", c, out.Error)
@@ -196,14 +196,14 @@ func TestRelayKeyForwardsOnlyWhatADeviceSigned(t *testing.T) {
 		t.Errorf("forged: %d %s", c, out.Error)
 	}
 	other := randomSigner(t)
-	obody := body(other.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code)))
+	obody := body(other.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code, "")))
 	obody["keyId"] = other.id
 	if c := e.keyCall(relay, "POST", "/api/v1/decisions", obody, &out); c != 403 || out.Error != "not_approver" {
 		t.Errorf("unknown device: %d %s", c, out.Error)
 	}
 	reader := randomSigner(t)
 	e.pair(reader, "Reader", "ios", false)
-	rbody := body(reader.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code)))
+	rbody := body(reader.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code, "")))
 	rbody["keyId"] = reader.id
 	if c := e.keyCall(relay, "POST", "/api/v1/decisions", rbody, &out); c != 403 || out.Error != "not_approver" {
 		t.Errorf("non-approving device: %d %s", c, out.Error)
@@ -476,7 +476,7 @@ func TestDevicesAndPairingsThroughTheAPI(t *testing.T) {
 	// the device is a real approver: its signature decides
 	r := e.browser("198.51.100.7").knock("/")
 	req := e.signedRequest("POST", "/v1/decisions", []byte(mustJSON(map[string]any{"requestId": r.ID, "decision": "approve", "ttlSeconds": 600, "scope": "app",
-		"signature": s.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code))})), apiOpts{signer: s})
+		"signature": s.sign(decisionMessage(r.ID, r.Challenge, "approve", 600, "app", r.AppID, r.Host, r.IP, r.Code, ""))})), apiOpts{signer: s})
 	if rec := e.do(req); rec.Code != 200 {
 		t.Errorf("a device added by public key decides: %d %s", rec.Code, rec.Body.String())
 	}
