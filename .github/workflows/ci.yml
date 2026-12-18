@@ -143,7 +143,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+          # Plain dependency caching: setup-gradle injects an init script whose own dependencies are not in
+          # android/gradle/verification-metadata.xml and would fail dependency verification.
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle/libs.versions.toml
+            android/gradle/wrapper/gradle-wrapper.properties
       # Gradle downloads missing SDK components (platform 37.1, build tools) once the licences are accepted.
       - name: Accept the Android SDK licences
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
