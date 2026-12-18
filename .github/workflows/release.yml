@@ -205,7 +205,7 @@ jobs:
             echo "## Downloads"
             echo
             echo "- Server binaries (linux, darwin; amd64, arm64) as \`.tar.gz\`, checked by \`SHA256SUMS\`."
-            echo "- Container image: \`${REGISTRY}/${owner}/knockknockie:${GITHUB_REF_NAME}\` (built by the Image workflow for this tag)."
+            echo "- Container image: \`${REGISTRY}/${owner}/knockknockie:${GITHUB_REF_NAME}\` (multi-arch, built and tested by the Container image workflow)."
             echo "- \`Knockie_*_unsigned.xcarchive.zip\` and \`Knockie_*_unsigned.apk\` are **not signed** and carry the default application id and no push:"
             echo "  build and sign your own as described in \`docs/apps.md\`."
           } >> notes.md
