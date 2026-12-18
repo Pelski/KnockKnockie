@@ -32,6 +32,7 @@ const (
 	fEntries
 	fKeys
 	fHooks
+	fPasskeys
 )
 
 type pushReg struct {
@@ -172,6 +173,7 @@ type store struct {
 	attempts map[string]*attempt
 	keys     map[string]*apiKey // integration keys by id
 	hooks    map[string]*hookRec
+	passkeys map[string]*passkey // console passkeys by short id
 	hookList atomic.Pointer[[]hookRec]
 	pairings map[string]*pairing // by sha256 of the normalised token
 
@@ -205,7 +207,7 @@ func newStore(cfg *config, now func() time.Time, log *logger, dir string) *store
 	return &store{
 		now: now, cfg: cfg, set: newSettingsStore(cfg, dir, log), log: log, dir: dir, hub: newHub(),
 		devices: map[string]*device{}, byKey: map[string]*device{}, reqs: map[string]*request{}, byTicket: map[string]*request{},
-		byIP: map[string]*request{}, sessions: map[string]*session{}, byToken: map[string]*session{}, attempts: map[string]*attempt{}, keys: map[string]*apiKey{}, hooks: map[string]*hookRec{}, removedKeys: map[string]bool{},
+		byIP: map[string]*request{}, sessions: map[string]*session{}, byToken: map[string]*session{}, attempts: map[string]*attempt{}, keys: map[string]*apiKey{}, hooks: map[string]*hookRec{}, passkeys: map[string]*passkey{}, removedKeys: map[string]bool{},
 		ended: map[string]*session{}, endedGrants: map[string]string{},
 		pairings: map[string]*pairing{}, removed: map[string]*device{}, ipTimes: map[string][]time.Time{}, denied: map[string]*denyBlock{},
 	}

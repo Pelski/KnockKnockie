@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 )
 
 // The commands that manage keys, webhooks, rules and settings. They talk to the running server over the admin socket,
@@ -351,4 +352,98 @@ func cmdSettings(args []string, env func(string) string, stdout, stderr io.Write
 	}
 	fmt.Fprintln(stdout, "settings saved; they apply to the next request")
 	return 0
+}
+
+func cmdPasskeys(args []string, env func(string) string, stdout, stderr io.Writer) int {
+	sub := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub, args = args[0], args[1:]
+	}
+	fs, path := flagSet("passkeys "+sub, stderr, env)
+	removeAll := fs.Bool("remove-all", false, "also remove every existing passkey (reset); by default they are kept")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	c, _ := newAdminClient(env, *path, stderr)
+	switch sub {
+	case "":
+		if fs.NArg() != 0 || *removeAll {
+			fmt.Fprintln(stderr, "usage: knockknockie passkeys [remove <id>|reset [--remove-all]]")
+			return 2
+		}
+		var out struct{ Passkeys []passkeyView }
+		if err := c.call("GET", "/passkeys", nil, &out); err != nil {
+			fmt.Fprintln(stderr, "knockknockie passkeys:", err)
+			return 1
+		}
+		if len(out.Passkeys) == 0 {
+			fmt.Fprintln(stdout, "no passkeys: the console signs in once with an admin key and then asks for one (or run: knockknockie passkeys reset)")
+			return 0
+		}
+		tw := tabwriter.NewWriter(stdout, 2, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tNAME\tSITE\tCREATED\tLAST USED")
+		for _, p := range out.Passkeys {
+			last := "never"
+			if p.LastUsedAt != nil {
+				last = *p.LastUsedAt
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", p.ID, p.Name, p.RPID, p.CreatedAt, last)
+		}
+		tw.Flush()
+		return 0
+	case "remove":
+		if fs.NArg() != 1 || *removeAll {
+			fmt.Fprintln(stderr, "usage: knockknockie passkeys remove <id>")
+			return 2
+		}
+		var out struct {
+			Removed   string
+			Remaining int
+		}
+		if err := c.call("DELETE", "/passkeys/"+fs.Arg(0), nil, &out); err != nil {
+			fmt.Fprintln(stderr, "knockknockie passkeys remove:", err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "removed", out.Removed)
+		if out.Remaining == 0 {
+			fmt.Fprintln(stdout, "no passkey is left: the console signs in once with an admin key and then asks for a new passkey")
+		}
+		return 0
+	case "reset":
+		if fs.NArg() != 0 {
+			fmt.Fprintln(stderr, "usage: knockknockie passkeys reset [--remove-all]")
+			return 2
+		}
+		var out struct {
+			Path, Link, Local, ExpiresAt string
+			ValidMinutes, Removed        int
+		}
+		if err := c.call("POST", "/passkeys/reset", map[string]any{"removeAll": *removeAll}, &out); err != nil {
+			fmt.Fprintln(stderr, "knockknockie passkeys reset:", err)
+			return 1
+		}
+		exp, _ := time.Parse("2006-01-02T15:04:05Z", out.ExpiresAt)
+		fmt.Fprintf(stdout, "Recovery link (works once, valid for %d minutes, until %s):\n\n", out.ValidMinutes, exp.Local().Format("15:04"))
+		if out.Link != "" {
+			fmt.Fprintf(stdout, "  %s\n", out.Link)
+		} else {
+			fmt.Fprintf(stdout, "  %s   (put your console's address in front: console_url is not set)\n", out.Path)
+		}
+		if out.Local != "" {
+			fmt.Fprintf(stdout, "  or, on this machine:  %s\n", out.Local)
+		}
+		fmt.Fprintln(stdout, "\nOpen it in a browser and add a passkey there; that browser is then signed in. Anyone who has the link can do this: do not share it.")
+		if *removeAll {
+			plural := "s"
+			if out.Removed == 1 {
+				plural = ""
+			}
+			fmt.Fprintf(stdout, "removed %d passkey%s (every session signed in with one has ended)\n", out.Removed, plural)
+		} else {
+			fmt.Fprintln(stdout, "The existing passkeys were kept. To drop them: knockknockie passkeys remove <id>, or reset with --remove-all.")
+		}
+		return 0
+	}
+	fmt.Fprintln(stderr, "usage: knockknockie passkeys [remove <id>|reset [--remove-all]]")
+	return 2
 }

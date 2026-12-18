@@ -109,6 +109,7 @@ func newRuntime(cfg *config, log *logger, now func() time.Time) (*runtime, error
 	rt.ui = newUI(cfg, st, rt.integ, log)
 	rt.setup = newSetupToken(cfg, st, log, first)
 	rt.ui.setupTok, rt.gate.setup = rt.setup, rt.setup
+	rt.admin.recov, rt.gate.recov = rt.ui.recov, rt.ui.recov
 	rt.integ.push, rt.integ.gate = rt.push, rt.gate
 	return rt, nil
 }

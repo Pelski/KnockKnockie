@@ -29,7 +29,8 @@ type gate struct {
 	ticketKey []byte
 	onNew     func(request) // called once for every request created by a press
 	badLog    logLimiter
-	setup     *setupToken // the first-run window; nil when there is none
+	setup     *setupToken   // the first-run window; nil when there is none
+	recov     *recoveryLink // the window of a passkey recovery link; nil when there is none
 
 	seenMu    sync.Mutex // the proxy's last question: proof that the proxy is wired to the gate
 	seenAt    time.Time
@@ -371,7 +372,7 @@ func (g *gate) handle(w http.ResponseWriter, r *http.Request, page, statusOnly b
 	}
 	// First run: while the setup link is open, the console's setup page is let through, and nothing else (a block rule
 	// still wins, above).
-	if !reserved && g.setup.forSetup(d.host, d.method, path) {
+	if !reserved && (g.setup.forSetup(d.host, d.method, path) || g.recov.forRecover(d.host, d.method, path)) {
 		allow()
 		return
 	}

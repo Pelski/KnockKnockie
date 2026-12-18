@@ -407,7 +407,8 @@ func (s *store) approverNames() map[string]string {
 }
 
 func (s *store) approverNamesLocked() map[string]string {
-	m := make(map[string]string, len(s.devices)+len(s.keys))
+	m := make(map[string]string, len(s.devices)+len(s.keys)+1)
+	m[keyApproverTag+consoleKeyID] = consoleKey().Name
 	for _, d := range s.devices {
 		m[d.KeyID] = d.Name
 	}

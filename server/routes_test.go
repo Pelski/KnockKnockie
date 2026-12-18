@@ -97,7 +97,7 @@ func TestConsoleScriptRouteTable(t *testing.T) {
 	for _, m := range regexp.MustCompile(`(\w+): '(/[a-z]*)'`).FindAllStringSubmatch(table[1], -1) {
 		paths[m[1]] = m[2]
 	}
-	if len(paths) != 10 {
+	if len(paths) != 11 {
 		t.Fatalf("PATHS: %v", paths)
 	}
 	for name, p := range paths {
@@ -109,12 +109,12 @@ func TestConsoleScriptRouteTable(t *testing.T) {
 	segs := map[string]string{}
 	for _, m := range regexp.MustCompile(`(\w*): '(\w+)'`).FindAllStringSubmatch(screens[1], -1) {
 		segs[m[1]] = m[2]
-		if !consolePages[m[1]] || m[1] == "setup" {
+		if !consolePages[m[1]] || m[1] == "setup" || m[1] == "recover" {
 			t.Errorf("SCREEN_OF: %q is not a page of the console", m[1])
 		}
 	}
 	for seg := range consolePages {
-		if seg != "setup" && segs[seg] == "" {
+		if seg != "setup" && seg != "recover" && segs[seg] == "" {
 			t.Errorf("the server serves /%s but the script has no screen for it", seg)
 		}
 	}

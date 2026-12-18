@@ -4,7 +4,7 @@
 // are path data in ICONS, drawn into SVG elements with createElementNS.
 
 const root = document.getElementById('app');
-let me = null;        // { csrf, keyId, name, scopes, serverName, version, address, network, addressShared }
+let me = null;        // { csrf, keyId, name, scopes, serverName, version, address, network, addressShared }; { passkeyRequired, csrf } until a passkey exists
 let live = null;      // the open event stream of the overview
 let timer = null;     // a polling timer of the current screen
 let seq = 0;          // guards against a slow screen replacing a newer one
@@ -47,8 +47,8 @@ const words = (s) => s.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 const rand = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join('');
 
 // api calls the server. poll marks a call a timer makes (it does not count as activity for the idle timeout; the server
-// honours the mark on a few read-only routes only).
-async function api(method, path, body, poll) {
+// honours the mark on a few read-only routes only). quiet leaves a 401 to the caller (a probe for a session).
+async function api(method, path, body, poll, quiet) {
   const opt = { method, credentials: 'same-origin', headers: {} };
   if (poll && method === 'GET') opt.headers['X-KK-Poll'] = '1';
   if (method !== 'GET') opt.headers['X-CSRF-Token'] = me ? me.csrf : '';
@@ -60,7 +60,8 @@ async function api(method, path, body, poll) {
   const text = await res.text();
   let data = null;
   if (text) { try { data = JSON.parse(text); } catch (e) { data = null; } }
-  if (res.status === 401 && path !== '/ui/login') { signedOut(); throw new Error('unauthorized'); }
+  if (res.status === 401 && !quiet && path !== '/ui/login' && path !== '/ui/passkey/login/finish') { signedOut(); throw new Error('unauthorized'); }
+  if (res.status === 403 && data && data.error === 'passkey_required') { if (me) me.passkeyRequired = true; route(); throw new Error('passkey_required'); }
   if (!res.ok) {
     const err = new Error((data && data.error) || ('HTTP ' + res.status));
     err.status = res.status; err.data = data;
@@ -120,6 +121,7 @@ const ICONS = {
   safari: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M15.500 8.500l-2 5-5 2 2-5z',
   firefox: 'M12 3a9 9 0 1 0 9 9c-2 1-5 0-6-2s-1-5-3-7z',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4 20c0-4 4-6 8-6s8 2 8 6',
+  passkeys: 'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M2 20c0-3.500 3-5.500 7-5.500 1.200 0 2.200.2 3 .5 M17 12a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M17 18v3 M17 20h2',
 };
 function icon(name, cls) {
   const s = document.createElementNS(SVGNS, 'svg');
@@ -508,6 +510,19 @@ const FAIL = {
   rate_limited: 'Too many requests. Wait a moment.',
   no_push_registration: 'This phone has not registered for notifications yet. Open the app once.',
   admin_listener_only: 'Admin calls are only accepted on the console listener.',
+  passkey_cancelled: 'The passkey prompt was closed or timed out. Try again.',
+  passkey_exists: 'This passkey is already registered here.',
+  passkey_host: 'Passkeys need a host name, not an IP address. Open the console at its https address (or http://localhost:PORT on the server itself).',
+  passkey_invalid: 'That passkey could not be verified. Try again, or use another authenticator.',
+  passkey_unsupported: 'This browser cannot make passkeys here. Passkeys need https (or localhost) and a recent browser.',
+  passkey_only: 'The console signs in with a passkey now.',
+  passkey_limit: 'That is the most passkeys there can be. Remove one first.',
+  challenge_expired: 'That took too long. Try again.',
+  last_passkey: 'This is the only passkey. Add another one before removing it. If every passkey is lost, run "knockknockie passkeys reset" on the server.',
+  unknown_passkey: 'That passkey is gone.',
+  recover_unavailable: 'This recovery link has expired or was already used. Run "knockknockie passkeys reset" on the server for a new one.',
+  reauth_required: 'Confirm with an existing passkey first.',
+  https_required: 'Open the console over https: this page was reached over plain http.',
 };
 function failText(e) { return FAIL[e.message] || ('Failed: ' + e.message); }
 function note(kind, text, details) {
@@ -516,7 +531,7 @@ function note(kind, text, details) {
 }
 // fail shows an error where it happened (box) and, when there is no box, as a toast.
 function fail(box, e) {
-  if (e.message === 'unauthorized') return;
+  if (e.message === 'unauthorized' || e.message === 'passkey_required') return;
   if (!box) { toast(failText(e), 'err'); return; }
   fill(box, note('err', failText(e), e.data && e.data.details));
 }
@@ -595,9 +610,9 @@ const NAV = [
   ['Activity', [['overview', 'Overview', 'read']]],
   ['Access', [['rules', 'Rules', 'admin'], ['apps', 'Apps', 'admin'], ['devices', 'Devices', 'admin']]],
   ['Integrations', [['keys', 'API keys', 'admin'], ['webhooks', 'Webhooks', 'admin']]],
-  ['Settings', [['appearance', 'Appearance', 'admin'], ['limits', 'Limits', 'admin'], ['about', 'About', 'read']]],
+  ['Settings', [['appearance', 'Appearance', 'admin'], ['limits', 'Limits', 'admin'], ['passkeys', 'Passkeys', 'admin'], ['about', 'About', 'read']]],
 ];
-const TITLES = { notfound: 'Not found', setup: 'Setup', overview: 'Overview', rules: 'Rules', apps: 'Apps', devices: 'Devices', keys: 'API keys', webhooks: 'Webhooks', appearance: 'Appearance', limits: 'Limits', about: 'About' };
+const TITLES = { notfound: 'Not found', setup: 'Setup', overview: 'Overview', rules: 'Rules', apps: 'Apps', devices: 'Devices', keys: 'API keys', webhooks: 'Webhooks', appearance: 'Appearance', limits: 'Limits', passkeys: 'Passkeys', about: 'About' };
 
 function stopLive() {
   if (live) { live.close(); live = null; }
@@ -622,29 +637,148 @@ function setWaiting(n) {
   }
 }
 
-function showLogin(message) {
+// ---- passkeys (WebAuthn): the server sends binary values as base64url, the browser wants buffers ----
+function unb64(text) {
+  const bin = atob(text.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (text.length % 4)) % 4));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function b64u(buf) {
+  let bin = '';
+  for (const b of new Uint8Array(buf)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+const passkeysOK = () => !!(window.PublicKeyCredential && navigator.credentials && navigator.credentials.create);
+function packCredential(c) {
+  const r = c.response;
+  const out = { clientDataJSON: b64u(r.clientDataJSON) };
+  if (r.attestationObject) out.attestationObject = b64u(r.attestationObject);
+  if (r.authenticatorData) out.authenticatorData = b64u(r.authenticatorData);
+  if (r.signature) out.signature = b64u(r.signature);
+  if (r.userHandle && r.userHandle.byteLength) out.userHandle = b64u(r.userHandle);
+  return { id: c.id, rawId: b64u(c.rawId), type: c.type, response: out };
+}
+// ceremony runs one WebAuthn exchange: the server's options (begin), the browser's prompt, and the answer back (finish).
+// kind is 'create' (register a passkey) or 'get' (prove one).
+async function ceremony(kind, beginPath, beginBody, finishPath, finishExtra) {
+  if (!passkeysOK()) throw new Error('passkey_unsupported');
+  const r = await api('POST', beginPath, beginBody);
+  const pk = r.publicKey;
+  let cred;
+  try {
+    if (kind === 'create') {
+      cred = await navigator.credentials.create({ publicKey: { ...pk, challenge: unb64(pk.challenge), user: { ...pk.user, id: unb64(pk.user.id) },
+        excludeCredentials: (pk.excludeCredentials || []).map((c) => ({ ...c, id: unb64(c.id) })) } });
+    } else {
+      cred = await navigator.credentials.get({ publicKey: { ...pk, challenge: unb64(pk.challenge) } });
+    }
+  } catch (e) {
+    throw new Error(e && e.name === 'InvalidStateError' ? 'passkey_exists' : e && e.name === 'SecurityError' ? 'passkey_host' : 'passkey_cancelled');
+  }
+  if (!cred) throw new Error('passkey_cancelled');
+  return api('POST', finishPath, { id: r.id, ...finishExtra, credential: packCredential(cred) });
+}
+// addPasskey registers another passkey for a signed-in console. A passkey was proven at sign-in, which is good for five
+// minutes; later the server asks for a fresh proof first, which is done here with one more prompt.
+async function addPasskey(name) {
+  const attempt = () => ceremony('create', '/ui/passkey/register/begin', { name }, '/ui/passkey/register/finish', {});
+  try { return await attempt(); } catch (e) {
+    if (e.message !== 'reauth_required') throw e;
+    await ceremony('get', '/ui/passkey/reauth/begin', undefined, '/ui/passkey/reauth/finish', {});
+    return attempt();
+  }
+}
+
+async function showLogin(message) {
   stopLive();
   document.title = 'Sign in · KnockKnockie';
+  let info = { passkeys: false };
+  try { info = await api('GET', '/ui/signin'); } catch (e) { /* the key form below still works */ }
   const box = h('div', { class: 'msgs' });
-  const key = h('input', { type: 'password', autocomplete: 'off', placeholder: 'kk_…', spellcheck: 'false', 'aria-label': 'API key' });
+  let form;
+  if (info.passkeys) {
+    const go = async () => {
+      fill(box);
+      try {
+        me = await ceremony('get', '/ui/passkey/login/begin', undefined, '/ui/passkey/login/finish', {});
+        route();
+      } catch (e) {
+        put(box, note('err', e.message === 'rate_limited' ? 'Too many attempts. Wait a few minutes.' : e.message === 'unauthorized' ? 'That passkey was not accepted.' : failText(e)));
+      }
+    };
+    form = h('div', { class: 'col' }, box, btn('Sign in with a passkey', { kind: 'primary', icon: 'lock' }, go),
+      h('div', { class: 'sub' }, 'Lost your passkeys? On the server run ', h('code', null, 'knockknockie passkeys reset'), ' for a one-time link.'));
+  } else {
+    const key = h('input', { type: 'password', autocomplete: 'off', placeholder: 'kk_…', spellcheck: 'false', 'aria-label': 'Admin API key' });
+    const go = async (ev) => {
+      ev.preventDefault();
+      fill(box);
+      try {
+        me = await api('POST', '/ui/login', { key: key.value });
+        key.value = '';
+        route();
+      } catch (e) {
+        key.value = '';
+        if (e.message === 'passkey_only') { showLogin(failText(e)); return; }
+        put(box, note('err', e.message === 'https_required' ? 'Sign in over https: this page was reached over plain http.' : e.message === 'rate_limited' ? 'Too many attempts. Wait a few minutes.' : 'That key was not accepted.'));
+      }
+    };
+    form = h('form', { class: 'col', onsubmit: go }, field(null, key), box, btn('Sign in', { kind: 'primary', submit: true, icon: 'keys' }),
+      h('div', { class: 'sub' }, 'The admin key signs in once; you add a passkey next, and from then on the console signs in with it. No key yet? ', h('code', null, 'knockknockie keys create --name console --scope admin')));
+    setTimeout(() => key.focus(), 0);
+  }
+  fill(root, h('div', { class: 'login' },
+    h('div', { class: 'logo' }, h('img', { src: '/ui/mark.svg', alt: '' }), h('div', null, h('h1', null, 'KnockKnockie'), h('div', { class: 'sub' }, info.passkeys ? 'Sign in with a passkey' : 'Sign in with an admin key'))),
+    message ? note('ok', message) : null, form));
+}
+
+// showAddPasskey is all the console shows after an admin key signed in and before a passkey exists: a key opens nothing else.
+function showAddPasskey() {
+  stopLive();
+  document.title = 'Add a passkey · KnockKnockie';
+  const box = h('div', { class: 'msgs' });
+  const name = h('input', { type: 'text', value: 'Passkey', maxlength: '60', 'aria-label': 'Name of the passkey', autocomplete: 'off' });
+  const go = async (ev) => {
+    if (ev) ev.preventDefault();
+    fill(box);
+    try {
+      me = await addPasskey(name.value);
+      delete me.passkey;
+      route();
+    } catch (e) { put(box, note('err', failText(e))); }
+  };
+  fill(root, h('div', { class: 'login' },
+    h('div', { class: 'logo' }, h('img', { src: '/ui/mark.svg', alt: '' }), h('div', null, h('h1', null, 'Add a passkey'), h('div', { class: 'sub' }, me && me.serverName || 'KnockKnockie'))),
+    h('div', { class: 'sub' }, 'The console signs in with a passkey (a fingerprint, a face, a device PIN or a security key), not with API keys. Add one now: nothing else opens until you do. You can add more later under Passkeys.'),
+    passkeysOK() ? null : note('err', failText(new Error('passkey_unsupported'))),
+    h('form', { class: 'col', onsubmit: go }, field('Name', name, 'Shown in the list of passkeys, for example the device it lives on.'), box, btn('Create a passkey', { kind: 'primary', submit: true, icon: 'lock' })),
+    h('div', null, btn('Sign out', { icon: 'logout' }, async () => { try { await api('POST', '/ui/logout'); } catch (e) { /* signed out anyway */ } signedOut(); }))));
+}
+
+// showRecover is the page of a recovery link (knockknockie passkeys reset): the token in the fragment lets this browser
+// register a passkey without signing in.
+function showRecover(token) {
+  document.title = 'Recover · KnockKnockie';
+  const box = h('div', { class: 'msgs' });
+  const name = h('input', { type: 'text', value: 'Passkey', maxlength: '60', 'aria-label': 'Name of the passkey', autocomplete: 'off' });
   const go = async (ev) => {
     ev.preventDefault();
     fill(box);
     try {
-      me = await api('POST', '/ui/login', { key: key.value });
-      key.value = '';
+      me = await ceremony('create', '/ui/recover/begin', { token, name: name.value }, '/ui/recover/finish', { token });
+      token = '';
+      delete me.passkey;
+      history.replaceState(null, '', '/');
+      landed = false;
       route();
-    } catch (e) {
-      key.value = '';
-      put(box, note('err', e.message === 'https_required' ? 'Sign in over https: this page was reached over plain http.' : e.message === 'rate_limited' ? 'Too many attempts. Wait a few minutes.' : 'That key was not accepted.'));
-    }
+    } catch (e) { put(box, note('err', e.message === 'rate_limited' ? 'Too many attempts. Wait a few minutes.' : failText(e))); }
   };
   fill(root, h('div', { class: 'login' },
-    h('div', { class: 'logo' }, h('img', { src: '/ui/mark.svg', alt: '' }), h('div', null, h('h1', null, 'KnockKnockie'), h('div', { class: 'sub' }, 'Sign in with an API key'))),
-    message ? note('ok', message) : null,
-    h('form', { class: 'col', onsubmit: go }, field(null, key), box, btn('Sign in', { kind: 'primary', submit: true, icon: 'keys' })),
-    h('div', { class: 'sub' }, 'No key yet? ', h('code', null, 'knockknockie keys create --name console --scope admin'))));
-  key.focus();
+    h('div', { class: 'logo' }, h('img', { src: '/ui/mark.svg', alt: '' }), h('h1', null, 'Recover the console')),
+    h('div', { class: 'sub' }, 'This link was made on the server and works once, for 30 minutes. Add a passkey here: it signs this browser in, and the console signs in with it from now on.'),
+    passkeysOK() ? null : note('err', failText(new Error('passkey_unsupported'))),
+    h('form', { class: 'col', onsubmit: go }, field('Name', name, 'Shown in the list of passkeys, for example the device it lives on.'), box, btn('Create a passkey', { kind: 'primary', submit: true, icon: 'lock' }))));
 }
 
 // showSetup is the first-run page: the link carries a one-time token in its fragment; it makes the first admin key.
@@ -660,14 +794,14 @@ function showSetup(token) {
       const key = me.key;
       delete me.key;
       fill(body,
-        h('div', { class: 'sub' }, 'This is your admin key. Save it in a password manager now: it is shown only once, and the server keeps only a hash.'),
+        h('div', { class: 'sub' }, 'This is your admin key. Save it in a password manager now: it is shown only once, and the server keeps only a hash. It signs in once, to add a passkey; after that the console signs in with the passkey, and the key serves scripts and the command line.'),
         h('div', { class: 'secret' }, h('code', null, key), copyButton(key, 'Copy', true)),
         btn('I saved it, continue', { kind: 'primary', icon: 'check' }, () => { navigate('/guide', true); }));
     } catch (e) {
       put(box, note('err', e.message === 'setup_unavailable' ? 'This setup link has expired or was already used. Make a key on the command line instead.' : e.message === 'rate_limited' ? 'Too many attempts. Wait a few minutes.' : e.message === 'https_required' ? 'Open the link over https.' : failText(e)));
     }
   };
-  put(body, h('div', { class: 'sub' }, 'No admin key yet. Create the first one: it signs you in, and a short guide connects your proxy, phone and notifications.'), box,
+  put(body, h('div', { class: 'sub' }, 'No admin key yet. Create the first one: it signs you in, you add a passkey, and a short guide connects your proxy, phone and notifications.'), box,
     btn('Create the admin key', { kind: 'primary', icon: 'keys' }, go));
   fill(root, h('div', { class: 'login' }, h('div', { class: 'logo' }, h('img', { src: '/ui/mark.svg', alt: '' }), h('h1', null, 'Set up KnockKnockie')), body));
 }
@@ -682,8 +816,8 @@ function navItem(name, current, label, ic, extra) {
 // ---- routing: every screen has a real address, the History API moves between them ----
 // The first path segment names the screen; what follows is a state of it (a guide step, an open panel, the Advanced
 // disclosure). The first-run token page keeps /setup; the setup guide is /guide. The server serves this page for these paths.
-const PATHS = { overview: '/', rules: '/rules', apps: '/apps', devices: '/devices', keys: '/keys', webhooks: '/webhooks', appearance: '/appearance', limits: '/limits', about: '/about', setup: '/guide' };
-const SCREEN_OF = { '': 'overview', overview: 'overview', rules: 'rules', apps: 'apps', devices: 'devices', keys: 'keys', webhooks: 'webhooks', appearance: 'appearance', limits: 'limits', about: 'about', guide: 'setup' };
+const PATHS = { overview: '/', rules: '/rules', apps: '/apps', devices: '/devices', keys: '/keys', webhooks: '/webhooks', appearance: '/appearance', limits: '/limits', passkeys: '/passkeys', about: '/about', setup: '/guide' };
+const SCREEN_OF = { '': 'overview', overview: 'overview', rules: 'rules', apps: 'apps', devices: 'devices', keys: 'keys', webhooks: 'webhooks', appearance: 'appearance', limits: 'limits', passkeys: 'passkeys', about: 'about', guide: 'setup' };
 const pathOf = (name) => PATHS[name] || '/';
 let popped = false; // the last move was Back or Forward: the scroll position comes back
 
@@ -795,15 +929,16 @@ async function route() {
   const my = ++seq;
   const wasPopped = popped; popped = false;
   if (!me) {
-    try { me = await api('GET', '/ui/session'); landed = true; } catch (e) { return showLogin(); } // a reload is not a landing: it stays where it is
+    try { me = await api('GET', '/ui/session', undefined, false, true); landed = true; } catch (e) { return showLogin(); } // a reload is not a landing: it stays where it is
   }
+  if (me.passkeyRequired) return showAddPasskey(); // an admin key signed in: nothing else opens until a passkey exists
   if (has('admin')) { try { await loadProgress(); } catch (e) { /* the screen shows its own errors */ } }
   const at = here();
   let screen = at.screen;
   if (screen === 'overview' && at.first === 'overview') history.replaceState(history.state, '', '/' + location.search); // one address for the Overview
   if (at.first === '' && !landed && progress && remaining(progress) > 0 && has('admin')) { screen = 'setup'; history.replaceState(history.state, '', pathOf('setup')); }
   landed = true;
-  const screens = { setup: [setupGuide, 'admin'], overview: [overview, 'read'], rules: [rules, 'admin'], apps: [apps, 'admin'], devices: [devices, 'admin'], keys: [keys, 'admin'], webhooks: [webhooks, 'admin'], appearance: [appearance, 'admin'], limits: [limits, 'admin'], about: [about, 'read'] };
+  const screens = { setup: [setupGuide, 'admin'], overview: [overview, 'read'], rules: [rules, 'admin'], apps: [apps, 'admin'], devices: [devices, 'admin'], keys: [keys, 'admin'], webhooks: [webhooks, 'admin'], appearance: [appearance, 'admin'], limits: [limits, 'admin'], passkeys: [passkeys, 'admin'], about: [about, 'read'] };
   const known = screen !== undefined;
   const allowed = known && has(screens[screen][1]);
   const shown = allowed ? screen : 'notfound';
@@ -1543,12 +1678,12 @@ async function keys() {
     morph(list, h('div', { class: 'card flush tablewrap' }, h('table', { class: 'tbl' },
       h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', null, 'Scopes'), h('th', { class: 'hs' }, 'Made'), h('th', null, 'Last used'), h('th', null, ''))),
       h('tbody', null, r.keys.map((k) => h('tr', { 'data-key': 'k-' + k.id },
-        h('td', null, h('span', { class: 'row nowrap' }, icon('keys'), h('strong', null, k.name), k.id === me.keyId ? tag('this console', 'acc') : null)),
+        h('td', null, h('span', { class: 'row nowrap' }, icon('keys'), h('strong', null, k.name))),
         h('td', null, h('span', { class: 'tags' }, k.scopes.map((s) => tag(s, s === 'admin' ? 'warn' : '', SCOPE_HELP[s])))),
         h('td', { class: 'hs muted' }, ago(k.createdAt)), h('td', { class: 'muted' }, ago(k.lastUsedAt)),
         h('td', { class: 'r' }, h('span', { class: 'hov' }, ib('trash', 'Remove the key ' + k.name, async () => {
-          if (!confirm('Remove the key "' + k.name + '"? What it approved is taken back.' + (k.id === me.keyId ? ' This is the key you are signed in with.' : ''))) return;
-          try { await api('DELETE', '/api/v1/keys/' + k.id); if (k.id === me.keyId) { signedOut(); return; } toast('Key removed.'); load(); } catch (e) { fail(null, e); }
+          if (!confirm('Remove the key "' + k.name + '"? What it approved is taken back.')) return;
+          try { await api('DELETE', '/api/v1/keys/' + k.id); toast('Key removed.'); load(); } catch (e) { fail(null, e); }
         }, 'danger')))))))));
   };
   await load();
@@ -1569,8 +1704,49 @@ async function keys() {
     } catch (e) { fail(created, e); }
   };
   const form = h('form', { class: 'card col hidden', 'data-panel': 'new', onsubmit: go }, h('div', { class: 'inl' }, nameField, btn('Create', { kind: 'primary', submit: true, icon: 'plus' })), h('div', { class: 'tags' }, scopes));
-  put(out, head('API keys', 'Other software uses these on /api/v1, and you sign in here with one.', btn('New key', { kind: 'primary', icon: 'plus' }, () => { const on = reveal(form); setSub(on ? 'new' : ''); if (on) name.focus(); })),
+  put(out, head('API keys', 'Other software and the command line use these on /api/v1. The console itself signs in with a passkey, not with a key.', btn('New key', { kind: 'primary', icon: 'plus' }, () => { const on = reveal(form); setSub(on ? 'new' : ''); if (on) name.focus(); })),
     form, created, h('div', null, sec('Keys', null), list));
+  return out;
+}
+
+// ---- passkeys ----
+async function passkeys() {
+  const out = h('div', { class: 'body' });
+  const list = h('div');
+  const msgs = h('div', { class: 'msgs' });
+  const load = async () => {
+    const r = await api('GET', '/ui/passkeys');
+    const only = r.passkeys.length === 1;
+    morph(list, h('div', { class: 'card flush tablewrap' }, h('table', { class: 'tbl' },
+      h('thead', null, h('tr', null, h('th', null, 'Name'), h('th', { class: 'hs' }, 'Added'), h('th', null, 'Last used'), h('th', null, ''))),
+      h('tbody', null, r.passkeys.map((p) => h('tr', { 'data-key': 'p-' + p.id },
+        h('td', null, h('span', { class: 'row nowrap' }, icon('passkeys'), h('strong', null, p.name), p.current ? tag('this session', 'acc') : null)),
+        h('td', { class: 'hs muted' }, ago(p.createdAt)), h('td', { class: 'muted' }, ago(p.lastUsedAt)),
+        h('td', { class: 'r' }, h('span', { class: 'hov' },
+          ib('edit', 'Rename ' + p.name, async () => {
+            const name = prompt('Name of the passkey', p.name);
+            if (name === null || !name.trim() || name.trim() === p.name) return;
+            try { await api('PUT', '/ui/passkeys/' + p.id, { name: name.trim() }); toast('Renamed.'); load(); } catch (e) { fail(null, e); }
+          }),
+          ib('trash', only ? 'The only passkey cannot be removed: add another one first' : 'Remove the passkey ' + p.name, async () => {
+            if (only) { fail(null, new Error('last_passkey')); return; }
+            if (!confirm('Remove the passkey "' + p.name + '"?' + (p.current ? ' This is the one you are signed in with: you will be signed out.' : ''))) return;
+            try { await api('DELETE', '/ui/passkeys/' + p.id); if (p.current) { signedOut(); return; } toast('Passkey removed.'); load(); } catch (e) { fail(null, e); }
+          }, 'danger')))))))));
+  };
+  await load();
+  const name = h('input', { type: 'text', value: 'Passkey', maxlength: '60', 'aria-label': 'Name of the new passkey', autocomplete: 'off' });
+  const go = async (ev) => {
+    ev.preventDefault();
+    fill(msgs);
+    try { await addPasskey(name.value); name.value = 'Passkey'; toast('Passkey added.'); load(); } catch (e) { fail(msgs, e); }
+  };
+  const form = h('form', { class: 'card col hidden', 'data-panel': 'new', onsubmit: go },
+    h('div', { class: 'inl' }, field(null, name), btn('Add', { kind: 'primary', submit: true, icon: 'plus' })),
+    h('div', { class: 'muted' }, 'The browser asks you to confirm with a passkey you already have, then to make the new one.'));
+  put(out, head('Passkeys', 'The console signs in with these. Keep at least two, on different devices.', passkeysOK() ? btn('Add a passkey', { kind: 'primary', icon: 'plus' }, () => { const on = reveal(form); setSub(on ? 'new' : ''); if (on) name.focus(); }) : null),
+    form, msgs, h('div', null, sec('Passkeys', null), list),
+    h('div', { class: 'muted' }, 'If every passkey is lost, run ', h('code', null, 'knockknockie passkeys reset'), ' on the server: it prints a one-time link that adds a new one.'));
   return out;
 }
 
@@ -2190,11 +2366,15 @@ if (location.pathname === '/' && /^#\/[a-z]/.test(location.hash)) {
   const first = old[0] === 'setup' ? 'guide' : old[0];
   history.replaceState(null, '', '/' + (first === 'overview' ? '' : [first, ...old.slice(1)].join('/')));
 }
-if (location.pathname === '/setup') {
+if (location.pathname === '/recover') {
+  const token = location.hash.replace(/^#/, '');
+  history.replaceState(null, '', '/recover'); // the token leaves the address bar and history at once
+  showRecover(token);
+} else if (location.pathname === '/setup') {
   const token = location.hash.replace(/^#/, '');
   history.replaceState(null, '', '/setup'); // the token leaves the address bar and history at once
   (async () => {
-    try { me = await api('GET', '/ui/session'); history.replaceState(null, '', '/'); route(); } catch (e) { showSetup(token); }
+    try { me = await api('GET', '/ui/session', undefined, false, true); history.replaceState(null, '', '/'); route(); } catch (e) { showSetup(token); }
   })();
 } else {
   route();

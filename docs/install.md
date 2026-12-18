@@ -88,7 +88,7 @@ docker compose exec knockknockie /knockknockie keys create --name console --scop
 docker compose exec knockknockie /knockknockie pair                                       # a pairing link, then waits for the phone
 ```
 
-`pair` prints the link and then waits until the phone has paired; keep it running (see [Pairing the first phone](#pairing-the-first-phone)). With a key you can sign in at `https://console.<your domain>`
+`pair` prints the link and then waits until the phone has paired; keep it running (see [Pairing the first phone](#pairing-the-first-phone)). With a key you can start signing in at `https://console.<your domain>`
 (the gate asks you to knock first: let yourself in from the phone) and change rules, apps, limits and the look of the pages while the server runs; see [console.md](console.md). If your sites send people on to a sign-in page, read [sign-in.md](sign-in.md); for what cannot knock (apps, feeds, git) and for a CDN, [recipes.md](recipes.md).
 
 What is in `.env`:
@@ -256,7 +256,7 @@ knockknockie keys create --name console --scope admin       # shown once: keep i
 knockknockie rules test --url https://app.example.com/ --ip 203.0.113.9     # what the gate would do: challenge (the default)
 ```
 
-A key from either path signs in to the web console ([console.md](console.md)) and works as a bearer token for the [API](api.md). The console listener (`admin_listen`) is on
+A key from either path starts the first sign-in to the web console ([console.md](console.md): the console then asks you to register a **passkey**, and signs in with it from then on) and works as a bearer token for the [API](api.md). The console listener (`admin_listen`) is on
 `127.0.0.1:8082`; publish it as `console.<domain>` behind the gate as in the proxy examples before using it from a browser. Without any
 console the command line does the same jobs (`rules`, `settings`, `keys`, `webhooks`, `devices`, `sessions`).
 

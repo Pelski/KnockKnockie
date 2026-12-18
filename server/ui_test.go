@@ -17,7 +17,8 @@ type uiOpts struct {
 	headers map[string]string
 	cookie  *http.Cookie
 	csrf    string
-	noProxy bool // no X-KK-Proxy-Secret
+	host    string // the Host header of a direct (not https) request
+	noProxy bool   // no X-KK-Proxy-Secret
 	body    any
 	raw     string
 	ctype   string
@@ -50,6 +51,9 @@ func (e *env) uiDo(method, path string, o uiOpts) *httptest.ResponseRecorder {
 		req.Header.Set("X-Forwarded-Host", "console.example.com")
 		req.Host = "console.example.com"
 	}
+	if o.host != "" {
+		req.Host = o.host
+	}
 	if o.body != nil || o.raw != "" {
 		ct := o.ctype
 		if ct == "" {
@@ -71,17 +75,26 @@ func (e *env) uiDo(method, path string, o uiOpts) *httptest.ResponseRecorder {
 	return rec
 }
 
-// uiSignIn signs in with a fresh admin key and returns the session cookie and the CSRF token.
-func (e *env) uiSignIn(token string, https bool) (*http.Cookie, string) {
+// uiSignIn opens a console session of the kind a person has after signing in with a passkey (the console is unusable
+// without one) and returns its cookie and CSRF token. The ceremony itself is tested in passkeys_test.go; most tests only
+// need a signed-in console, so this stands a stored passkey behind the session instead of running it.
+func (e *env) uiSignIn(https bool) (*http.Cookie, string) {
 	e.t.Helper()
-	rec := e.uiDo("POST", "/ui/login", uiOpts{https: https, body: map[string]string{"key": token}})
-	if rec.Code != 200 {
-		e.t.Fatalf("sign in: %d %s", rec.Code, rec.Body.String())
+	if e.rt.st.passkeyCount() == 0 {
+		k := newSoftKey(e.t, algES256)
+		if err := e.rt.st.addPasskey(k.record("Test passkey", "console.example.com", e.clk.Now())); err != nil {
+			e.t.Fatal(err)
+		}
 	}
-	var out struct{ CSRF string }
-	json.Unmarshal(rec.Body.Bytes(), &out)
+	id := e.rt.st.listPasskeys()[0].ID
+	req := httptest.NewRequest("POST", "/ui/passkey/login/finish", nil)
+	if https {
+		req.Header.Set("X-Forwarded-Proto", "https")
+	}
+	rec := httptest.NewRecorder()
+	h := e.rt.ui.startSession(rec, req, uiSession{cred: id, asserted: e.clk.Now()})
 	for _, c := range rec.Result().Cookies() {
-		return c, out.CSRF
+		return c, e.rt.ui.csrf(h)
 	}
 	e.t.Fatal("no cookie")
 	return nil, ""
@@ -158,7 +171,7 @@ func TestConsoleSignInAndCookies(t *testing.T) {
 		}
 	}
 	// over https (through the proxy): __Host- prefix, Secure, Path=/, no Domain, HttpOnly, SameSite=Strict
-	c, csrf := e.uiSignIn(admin, true)
+	c, csrf := e.uiSignIn(true)
 	if c.Name != "__Host-kk_ui" || !c.Secure || !c.HttpOnly || c.Path != "/" || c.Domain != "" || c.SameSite != http.SameSiteStrictMode || c.MaxAge <= 0 || csrf == "" {
 		t.Errorf("cookie: %+v", c)
 	}
@@ -166,7 +179,7 @@ func TestConsoleSignInAndCookies(t *testing.T) {
 		t.Error("the cookie holds the key")
 	}
 	// directly on loopback over http: a plain name, still HttpOnly and Strict
-	c2, _ := e.uiSignIn(admin, false)
+	c2, _ := e.uiSignIn(false)
 	if c2.Name != "kk_ui" || c2.Secure || !c2.HttpOnly || c2.SameSite != http.SameSiteStrictMode {
 		t.Errorf("loopback cookie: %+v", c2)
 	}
@@ -213,8 +226,7 @@ func TestConsoleSignInIsRateLimited(t *testing.T) {
 
 func TestConsoleWritesNeedCSRFAndTheSameOrigin(t *testing.T) {
 	e := newEnv(t)
-	_, admin := e.newKey("console", scopeAdmin)
-	c, csrf := e.uiSignIn(admin, true)
+	c, csrf := e.uiSignIn(true)
 	var cur struct {
 		ETag     string
 		Settings settingsDoc
@@ -256,7 +268,7 @@ func TestConsoleWritesNeedCSRFAndTheSameOrigin(t *testing.T) {
 		t.Error("the write was not applied")
 	}
 	// a CSRF token belongs to its session
-	c2, csrf2 := e.uiSignIn(admin, true)
+	c2, csrf2 := e.uiSignIn(true)
 	_ = c2
 	if code := put(uiOpts{csrf: csrf2}); code != 403 {
 		t.Errorf("another session's token: %d", code)
@@ -277,10 +289,9 @@ func TestConsoleWritesNeedCSRFAndTheSameOrigin(t *testing.T) {
 	}
 }
 
-func TestConsoleSessionsExpireAndFollowTheirKey(t *testing.T) {
+func TestConsoleSessionsExpireAndFollowTheirPasskey(t *testing.T) {
 	e := newEnv(t)
-	id, admin := e.newKey("console", scopeAdmin)
-	c, _ := e.uiSignIn(admin, true)
+	c, _ := e.uiSignIn(true)
 	e.clk.t = e.clk.t.Add(uiIdle - time.Minute)
 	if rec := e.uiDo("GET", "/api/v1/state", uiOpts{https: true, cookie: c}); rec.Code != 200 {
 		t.Fatalf("within the idle time: %d", rec.Code)
@@ -297,7 +308,7 @@ func TestConsoleSessionsExpireAndFollowTheirKey(t *testing.T) {
 	if rec := e.uiDo("GET", "/api/v1/state", uiOpts{https: true, cookie: c}); rec.Code != 401 {
 		t.Errorf("idle: %d", rec.Code)
 	}
-	c, _ = e.uiSignIn(admin, true)
+	c, _ = e.uiSignIn(true)
 	for i := 0; i < 60; i++ { // busy, but never longer than the absolute limit
 		e.clk.t = e.clk.t.Add(uiIdle - time.Minute)
 		if rec := e.uiDo("GET", "/api/v1/keys", uiOpts{https: true, cookie: c}); rec.Code == 401 {
@@ -309,15 +320,16 @@ func TestConsoleSessionsExpireAndFollowTheirKey(t *testing.T) {
 	}
 	t.Error("a session must not outlive the absolute limit")
 absolute:
-	c, _ = e.uiSignIn(admin, true)
-	e.rt.st.removeKey(id)
+	c, _ = e.uiSignIn(true)
+	if err := e.rt.st.removePasskey(e.rt.st.listPasskeys()[0].ID, false); err != nil {
+		t.Fatal(err)
+	}
 	if rec := e.uiDo("GET", "/api/v1/state", uiOpts{https: true, cookie: c}); rec.Code != 401 {
-		t.Errorf("a removed key's session: %d", rec.Code)
+		t.Errorf("a removed passkey's session: %d", rec.Code)
 	}
 	// the number of console sessions is bounded
-	_, admin2 := e.newKey("again", scopeAdmin)
 	for i := 0; i < maxUISessions+5; i++ {
-		e.uiSignIn(admin2, true)
+		e.uiSignIn(true)
 		e.rt.ui.signins = newWindowLimiter(e.clk.Now, 1000, time.Minute, 100)
 	}
 	e.rt.ui.mu.Lock()
@@ -328,40 +340,47 @@ absolute:
 	}
 }
 
-func TestConsoleScopesFollowTheKey(t *testing.T) {
+func TestConsoleActsAsTheOwnerAndBearerKeysKeepTheirScopes(t *testing.T) {
 	e := newEnv(t)
+	c, csrf := e.uiSignIn(true)
+	for _, path := range []string{"/api/v1/state", "/api/v1/settings", "/api/v1/keys", "/api/v1/devices", "/api/v1/webhooks"} {
+		if rec := e.uiDo("GET", path, uiOpts{https: true, cookie: c}); rec.Code != 200 {
+			t.Errorf("%s from the console: %d", path, rec.Code)
+		}
+	}
+	if rec := e.uiDo("POST", "/ui/pairing", uiOpts{https: true, cookie: c, csrf: csrf, body: map[string]any{}}); rec.Code != 201 {
+		t.Errorf("pairing from the console: %d", rec.Code)
+	}
+	// a key that only reads cannot sign in to the console (it could not register a passkey)
 	_, read := e.newKey("watcher", scopeRead)
-	c, csrf := e.uiSignIn(read, true)
-	if rec := e.uiDo("GET", "/api/v1/state", uiOpts{https: true, cookie: c}); rec.Code != 200 {
-		t.Errorf("read: %d", rec.Code)
+	if rec := e.uiDo("POST", "/ui/login", uiOpts{https: true, body: map[string]string{"key": read}}); rec.Code == 200 {
+		t.Error("a read key signed in")
 	}
-	for _, path := range []string{"/api/v1/settings", "/api/v1/keys", "/api/v1/devices", "/api/v1/webhooks"} {
-		if rec := e.uiDo("GET", path, uiOpts{https: true, cookie: c}); rec.Code != 403 {
-			t.Errorf("%s with a read key: %d", path, rec.Code)
-		}
+	// a bearer key works on the console listener too (scripts), with no cookie and no CSRF, with its own scopes
+	bearer := func(token, path string) int {
+		req := httptest.NewRequest("GET", path, nil)
+		req.RemoteAddr = "127.0.0.1:1"
+		req.Header.Set(secretHdr, testSecret)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		e.rt.ui.ServeHTTP(rec, req)
+		return rec.Code
 	}
-	for _, path := range []string{"/ui/pairing", "/ui/preview"} {
-		if rec := e.uiDo("POST", path, uiOpts{https: true, cookie: c, csrf: csrf, body: map[string]any{}}); rec.Code != 403 {
-			t.Errorf("%s with a read key: %d", path, rec.Code)
-		}
-	}
-	// a bearer key works on the console listener too (scripts), with no cookie and no CSRF
 	_, admin := e.newKey("script", scopeAdmin)
-	req := httptest.NewRequest("GET", "/api/v1/keys", nil)
-	req.RemoteAddr = "127.0.0.1:1"
-	req.Header.Set(secretHdr, testSecret)
-	req.Header.Set("Authorization", "Bearer "+admin)
-	rec := httptest.NewRecorder()
-	e.rt.ui.ServeHTTP(rec, req)
-	if rec.Code != 200 {
-		t.Errorf("bearer on the console listener: %d", rec.Code)
+	if code := bearer(admin, "/api/v1/keys"); code != 200 {
+		t.Errorf("bearer on the console listener: %d", code)
+	}
+	if code := bearer(read, "/api/v1/state"); code != 200 {
+		t.Errorf("read key, state: %d", code)
+	}
+	if code := bearer(read, "/api/v1/keys"); code != 403 {
+		t.Errorf("read key, keys: %d", code)
 	}
 }
 
 func TestConsolePairingGivesAScriptFreeQR(t *testing.T) {
 	e := newEnv(t)
-	_, admin := e.newKey("console", scopeAdmin)
-	c, csrf := e.uiSignIn(admin, true)
+	c, csrf := e.uiSignIn(true)
 	rec := e.uiDo("POST", "/ui/pairing", uiOpts{https: true, cookie: c, csrf: csrf, body: map[string]any{"name": "Phone"}})
 	if rec.Code != 201 {
 		t.Fatalf("%d %s", rec.Code, rec.Body.String())
@@ -382,8 +401,7 @@ func TestConsolePairingGivesAScriptFreeQR(t *testing.T) {
 
 func TestConsolePreviewRendersTheGatesPageFromADraft(t *testing.T) {
 	e := newEnv(t)
-	_, admin := e.newKey("console", scopeAdmin)
-	c, csrf := e.uiSignIn(admin, true)
+	c, csrf := e.uiSignIn(true)
 	_, doc, _ := e.rt.st.set.current()
 	page := doc.Page
 	page.Title = "Draft title for {host}"
@@ -461,8 +479,7 @@ func decodeDataURL(t *testing.T, s string) string {
 
 func TestConsolePollingDoesNotKeepASessionAlive(t *testing.T) {
 	e := newEnv(t)
-	_, admin := e.newKey("console", scopeAdmin)
-	c, _ := e.uiSignIn(admin, true)
+	c, _ := e.uiSignIn(true)
 	for i := 0; i < 3; i++ { // the Overview polls every 15 s; here every 10 minutes, past the 15 minute idle limit
 		e.clk.t = e.clk.t.Add(10 * time.Minute)
 		rec := e.uiDo("GET", "/api/v1/state", uiOpts{https: true, cookie: c})
@@ -473,7 +490,7 @@ func TestConsolePollingDoesNotKeepASessionAlive(t *testing.T) {
 			t.Errorf("a console left open with only its own polling must sign out: %d", rec.Code)
 		}
 	}
-	c, _ = e.uiSignIn(admin, true)
+	c, _ = e.uiSignIn(true)
 	e.clk.t = e.clk.t.Add(10 * time.Minute)
 	e.uiDo("GET", "/api/v1/pairings/abc", uiOpts{https: true, cookie: c}) // polling as well
 	e.uiDo("GET", "/api/v1/devices", uiOpts{https: true, cookie: c})      // a person clicking

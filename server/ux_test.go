@@ -138,16 +138,17 @@ func TestNetworkOf(t *testing.T) {
 
 func TestConsoleSessionTellsTheAddressAndNetwork(t *testing.T) {
 	e := newEnv(t)
-	_, tok := e.newKey("console", scopeAdmin)
-	rec := e.uiDo("POST", "/ui/login", uiOpts{https: true, body: map[string]string{"key": tok}})
-	var out map[string]any
-	json.Unmarshal(rec.Body.Bytes(), &out)
-	if out["address"] != "198.51.100.50" || out["network"] != "198.51.100.50/32" {
+	c, _ := e.uiSignIn(true)
+	session := func(xff string) map[string]any {
+		rec := e.uiDo("GET", "/ui/session", uiOpts{https: true, cookie: c, headers: map[string]string{"X-Forwarded-For": xff}})
+		var out map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		return out
+	}
+	if out := session("198.51.100.50"); out["address"] != "198.51.100.50" || out["network"] != "198.51.100.50/32" {
 		t.Errorf("v4: %v", out)
 	}
-	rec = e.uiDo("POST", "/ui/login", uiOpts{https: true, body: map[string]string{"key": tok}, headers: map[string]string{"X-Forwarded-For": "2001:db8:7:8:1:2:3:4"}})
-	json.Unmarshal(rec.Body.Bytes(), &out)
-	if out["network"] != "2001:db8:7:8::/64" {
+	if out := session("2001:db8:7:8:1:2:3:4"); out["network"] != "2001:db8:7:8::/64" {
 		t.Errorf("v6: %v", out)
 	}
 }
@@ -816,9 +817,9 @@ func TestAddressMayBeShared(t *testing.T) {
 		t.Error("the TCP peer itself may be the proxy")
 	}
 	e := newEnv(t)
-	_, tok := e.newKey("console", scopeAdmin)
+	c, _ := e.uiSignIn(true)
 	login := func(xff string) map[string]any {
-		rec := e.uiDo("POST", "/ui/login", uiOpts{https: true, body: map[string]string{"key": tok}, headers: map[string]string{"X-Forwarded-For": xff}})
+		rec := e.uiDo("GET", "/ui/session", uiOpts{https: true, cookie: c, headers: map[string]string{"X-Forwarded-For": xff}})
 		var out map[string]any
 		json.Unmarshal(rec.Body.Bytes(), &out)
 		return out
@@ -860,11 +861,10 @@ func anyStrings(v any) []string {
 // U4
 func TestMarkedBackgroundReadsDoNotKeepTheConsoleAlive(t *testing.T) {
 	e := newEnv(t)
-	_, admin := e.newKey("console", scopeAdmin)
 	mark := map[string]string{pollHdr: "1"}
-	c, _ := e.uiSignIn(admin, true)
+	c, _ := e.uiSignIn(true)
 	for _, p := range []string{"/api/v1/status", "/api/v1/devices", "/api/v1/settings"} {
-		c, _ = e.uiSignIn(admin, true)
+		c, _ = e.uiSignIn(true)
 		e.clk.t = e.clk.t.Add(10 * time.Minute)
 		if rec := e.uiDo("GET", p, uiOpts{https: true, cookie: c, headers: mark}); rec.Code != 200 {
 			t.Fatalf("%s: %d", p, rec.Code)
@@ -879,7 +879,7 @@ func TestMarkedBackgroundReadsDoNotKeepTheConsoleAlive(t *testing.T) {
 		method, path string
 		hdr          map[string]string
 	}{{"GET", "/api/v1/status", nil}, {"GET", "/api/v1/keys", mark}, {"GET", "/api/v1/meta", mark}} {
-		c, _ = e.uiSignIn(admin, true)
+		c, _ = e.uiSignIn(true)
 		e.clk.t = e.clk.t.Add(10 * time.Minute)
 		o := uiOpts{https: true, cookie: c, headers: c2.hdr}
 		e.uiDo(c2.method, c2.path, o)

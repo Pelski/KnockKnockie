@@ -5,6 +5,7 @@ package e2e
 import (
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -27,7 +28,9 @@ func (s *system) console() *consoleClient {
 		c.v.host = consoleHost
 		c.origin, c.secure = "https://"+consoleHost, true
 	} else {
-		c.origin = "http://" + s.adminAddr
+		// a browser on this machine: passkeys need a name, so it is localhost and not the bare address
+		_, port, _ := net.SplitHostPort(s.adminAddr)
+		c.origin = "http://localhost:" + port
 	}
 	return c
 }
@@ -50,6 +53,7 @@ func (c *consoleClient) do(method, path string, hdr map[string]string, body any)
 		return res
 	}
 	req, _ := http.NewRequest(method, "http://"+c.s.adminAddr+path, rd)
+	req.Host = strings.TrimPrefix(c.origin, "http://")
 	req.Header.Set(secretHeader, secret)
 	var cs []string
 	for k, v := range c.cookies {
@@ -153,6 +157,15 @@ func TestConsole(t *testing.T) {
 	}
 	if strings.Contains(setCookie, "Domain=") || sess.CSRF == "" || c.cookie(name) == "" {
 		t.Fatalf("session: %q %+v", setCookie, sess)
+	}
+
+	// --- an admin key opens nothing but the passkey registration; the passkey opens the console ---
+	if r := c.do("GET", "/api/v1/state", nil, nil); r.Code != 403 || !strings.Contains(r.Body, "passkey_required") {
+		t.Fatalf("the console before a passkey: %d %s", r.Code, r.Body)
+	}
+	sess.CSRF, _ = c.registerPasskey(t, sess.CSRF)
+	if r := c.write("POST", "/ui/login", "", map[string]string{"key": admin}); r.Code != 403 {
+		t.Fatalf("the key signs in to the console once a passkey exists: %d %s", r.Code, r.Body)
 	}
 
 	// --- the console speaks the same API, with CSRF on writes ---

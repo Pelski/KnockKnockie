@@ -112,7 +112,7 @@ throughout. The steps below are the same ones `deploy/caddy/` is built for.
    ```
 
    On the very first start the output holds a **one-time setup link** (`https://console.example.com/setup#…`, valid 30 minutes, works once, never offered again). **Keep the logs private: whoever uses the link first becomes the administrator.** Open it: the console makes the first **admin key**, shows it once
-   (keep it) and starts a guided setup that checks your proxy, pairs the phone, sets up notifications and lets your own network in. (Prefer the command line? `docker compose exec knockknockie /knockknockie keys create --name console --scope admin`.)
+   (keep it), asks you to **register a passkey** (the console signs in with it from then on) and starts a guided setup that checks your proxy, pairs the phone, sets up notifications and lets your own network in. (Prefer the command line? `docker compose exec knockknockie /knockknockie keys create --name console --scope admin`.)
    `config check` reports `ok` and a warning that no push provider is configured; that is fine for now. (The gate listens on all
    interfaces inside its private network, so the server insists on the proxy secret you set in step 2.)
 

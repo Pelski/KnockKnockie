@@ -80,7 +80,7 @@ What each part does:
 - **`header_up -X-KK-Pass`** on the protected app: the signed pass for [own clients](../own-clients.md) is meant for the gate;
   the app should not see it.
 - **The console block** publishes the web console ([../console.md](../console.md)) at `console.<domain>`, behind the same gate as your sites: a stranger never sees
-  its sign-in page, and you let yourself in from your phone before you can sign in with an API key. The console listener checks `X-KK-Proxy-Secret` like the gate, so
+  its sign-in page, and you let yourself in from your phone before you can sign in (with a passkey; the very first time with an admin key). The console listener checks `X-KK-Proxy-Secret` like the gate, so
   the block sets it on the request to the console (and removes the signed pass). Caddy adds `X-Forwarded-Proto` and `X-Forwarded-For`, which the console needs (it
   refuses to sign in over plain http unless the connection is straight from loopback).
 - **`flush_interval -1`** on the API: the app keeps an event stream (`GET /v1/events`) open; Caddy must not buffer it.

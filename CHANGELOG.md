@@ -8,6 +8,9 @@ See [docs/releasing.md](docs/releasing.md).
 
 ## [Unreleased]
 
+- **The web console signs in with passkeys.** The first sign-in still uses an admin key (the one the first-run setup link makes, or one from `knockknockie keys create`); right after it the console asks for a passkey (WebAuthn: user verification required, discoverable credential) and shows nothing else until one is registered, and the server refuses every other console call with `403 passkey_required` meanwhile. From then on the console signs in **by passkey only**: API keys no longer sign in to the console (`403 passkey_only`), but keep working as bearer keys on `/api/v1` and on the command line. A new **Passkeys** page lists, renames, adds (after a fresh passkey check) and removes passkeys; the last one cannot be removed there. Passkeys live in `passkeys.json` in the state directory (public keys only, mode 0600; back it up with the rest). A deployment that has admin keys and no passkey signs in once with a key and is asked to register one. The console now acts as the owner (admin and may decide requests); an API key without `admin` can no longer open the console.
+- New `knockknockie passkeys` (list), `passkeys remove <id>` and `passkeys reset [--remove-all]`: reset prints a one-time recovery link (30 minutes, one use, the token in the fragment) that registers a new passkey in a browser without signing in; `--remove-all` also removes the existing ones. On a machine's own loopback address the console must be opened as `http://localhost:<port>`: passkeys cannot be bound to an IP address, and the first-run link now says `localhost`. Set `console_url`: it is the passkey's relying party.
+
 - On the landing page, Space now presses the button from anywhere on the page, even after a click moved the focus.
   The page carries one small script for this, allowed by its hash in the Content-Security-Policy.
 

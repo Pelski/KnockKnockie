@@ -68,12 +68,12 @@ func TestFirstRunSetup(t *testing.T) {
 		t.Fatalf("setup: %d %s\n%s", r.Code, r.Body, s.out.String())
 	}
 	var out struct {
-		Key    string   `json:"key"`
-		Name   string   `json:"name"`
-		Scopes []string `json:"scopes"`
+		Key             string `json:"key"`
+		Name            string `json:"name"`
+		PasskeyRequired bool   `json:"passkeyRequired"`
 	}
 	json.Unmarshal([]byte(r.Body), &out)
-	if !keyRe.MatchString(out.Key) || len(out.Scopes) != 1 || out.Scopes[0] != "admin" {
+	if !keyRe.MatchString(out.Key) || !out.PasskeyRequired {
 		t.Fatalf("the first key: %+v", out)
 	}
 	// signed in, and the key works as a bearer key

@@ -22,7 +22,8 @@ type admin struct {
 	log     *logger
 	pusher  *pusher
 	started time.Time
-	integ   *integ // the /api/v1 handlers, served on the socket with the owner's authority
+	integ   *integ        // the /api/v1 handlers, served on the socket with the owner's authority
+	recov   *recoveryLink // the one-time link of `passkeys reset`
 }
 
 func newAdmin(cfg *config, st *store, log *logger, p *pusher) *admin {
@@ -59,6 +60,8 @@ func (a *admin) listen(ctx context.Context, path string) (*adminServer, error) {
 	mux.HandleFunc("/pair/wait", a.pairWait)
 	mux.HandleFunc("/devices", a.devices)
 	mux.HandleFunc("/devices/", a.deviceRemove)
+	mux.HandleFunc("/passkeys", a.passkeysAdmin)
+	mux.HandleFunc("/passkeys/", a.passkeysAdmin)
 	mux.HandleFunc("/sessions", a.sessions)
 	mux.HandleFunc("/sessions/end", a.sessionsEnd)
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) {

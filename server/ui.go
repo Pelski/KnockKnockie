@@ -33,8 +33,9 @@ var uiFaviconDark []byte
 var uiStyle []byte
 
 // The web UI lives on its own listener (admin_listen). It is a single page that talks to the same /api/v1 handlers
-// as every other client. Signing in takes an integration key (one with scope read or admin); the server then keeps a
-// session and the browser holds only an opaque cookie. There is no inline script or style anywhere (strict CSP), every
+// as every other client. The first sign-in takes an admin key and leads straight to registering a passkey; from then on
+// signing in takes a passkey and nothing else (see passkeys.go). The server keeps a session and the browser holds only an
+// opaque cookie. There is no inline script or style anywhere (strict CSP), every
 // write needs the session's CSRF token, and nothing is cached.
 
 const (
@@ -50,10 +51,15 @@ const (
 const uiCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; " +
 	"form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
 
+// uiSession is one signed-in browser. A session begins as a key session (the admin key signed in: keyID) that may do
+// nothing but register a passkey; once a passkey exists it is a passkey session (cred: the passkey's short id) and has the
+// whole console. asserted is when a passkey last proved that a person is there (sign-in, or the check before adding one).
 type uiSession struct {
-	keyID   string
-	created time.Time
-	last    time.Time
+	keyID    string
+	cred     string
+	asserted time.Time
+	created  time.Time
+	last     time.Time
 }
 
 type uiPreview struct {
@@ -72,6 +78,9 @@ type ui struct {
 	csrfKey   []byte
 	signins   *windowLimiter // failed sign-ins per address
 	setupTok  *setupToken    // the first-run token (nil in tests that do not need it)
+	recov     *recoveryLink  // the one-time link of `knockknockie passkeys reset`
+	chal      *challenges    // WebAuthn challenges in flight
+	begins    *windowLimiter // WebAuthn ceremonies started per address
 
 	mu       sync.Mutex
 	sessions map[string]*uiSession // by sha256 of the cookie value
@@ -81,7 +90,9 @@ type ui struct {
 func newUI(cfg *config, st *store, in *integ, log *logger) *ui {
 	return &ui{
 		cfg: cfg, st: st, integ: in, log: log, now: st.now, secretSum: sha256.Sum256([]byte(cfg.ProxySecret)), csrfKey: randBytes(32),
-		signins:  newWindowLimiter(st.now, cfg.PairAttempts, cfg.PairWindow, maxLimiterKey),
+		signins: newWindowLimiter(st.now, cfg.PairAttempts, cfg.PairWindow, maxLimiterKey),
+		begins:  newWindowLimiter(st.now, 60, time.Minute, maxLimiterKey),
+		recov:   newRecoveryLink(cfg, st.now), chal: newChallenges(st.now),
 		sessions: map[string]*uiSession{}, previews: map[string]*uiPreview{},
 	}
 }
@@ -196,6 +207,26 @@ func (u *ui) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		u.logout(w, r)
 	case p == "/ui/setup":
 		u.setup(w, r)
+	case p == "/ui/signin":
+		u.signinInfo(w, r)
+	case p == "/ui/passkey/login/begin":
+		u.loginBegin(w, r)
+	case p == "/ui/passkey/login/finish":
+		u.loginFinish(w, r)
+	case p == "/ui/passkey/reauth/begin":
+		u.reauthBegin(w, r)
+	case p == "/ui/passkey/reauth/finish":
+		u.reauthFinish(w, r)
+	case p == "/ui/passkey/register/begin":
+		u.registerBegin(w, r)
+	case p == "/ui/passkey/register/finish":
+		u.registerFinish(w, r)
+	case p == "/ui/recover/begin":
+		u.recoverBegin(w, r)
+	case p == "/ui/recover/finish":
+		u.recoverFinish(w, r)
+	case p == "/ui/passkeys" || strings.HasPrefix(p, "/ui/passkeys/"):
+		u.passkeys(w, r, strings.TrimPrefix(strings.TrimPrefix(p, "/ui/passkeys"), "/"))
 	case p == "/ui/session":
 		u.sessionInfo(w, r)
 	case p == "/ui/pairing":
@@ -222,19 +253,20 @@ func (u *ui) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // consolePages are the first path segments of the console's screens; the page's own route table (PATHS in app.js) uses
-// the same ones, and a test holds the two together. "" is the Overview, "setup" the first-run token page.
+// the same ones, and a test holds the two together. "" is the Overview, "setup" the first-run token page, "recover" the
+// page of a passkey recovery link.
 var consolePages = map[string]bool{
 	"": true, "overview": true, "rules": true, "apps": true, "devices": true, "keys": true, "webhooks": true,
-	"appearance": true, "limits": true, "about": true, "guide": true, "setup": true,
+	"appearance": true, "limits": true, "about": true, "guide": true, "setup": true, "recover": true, "passkeys": true,
 }
 
 // consolePage: the path is a screen of the console or something inside one (the guide's steps, an open panel).
 func consolePage(p string) bool {
 	first, _, _ := strings.Cut(strings.TrimPrefix(p, "/"), "/")
-	if p == "/setup" || p == "/" {
+	if p == "/setup" || p == "/recover" || p == "/" {
 		return true
 	}
-	return first != "" && first != "setup" && consolePages[first] && !strings.Contains(p, "//") && len(p) <= 100
+	return first != "" && first != "setup" && first != "recover" && consolePages[first] && !strings.Contains(p, "//") && len(p) <= 100
 }
 
 // navigationRequest: a browser asking for a page (not an image, a script or an API call).
@@ -288,7 +320,8 @@ func (u *ui) sessionAt(r *http.Request, touch bool) (*uiSession, string) {
 	if touch {
 		s.last = now
 	}
-	return s, h
+	cp := *s
+	return &cp, h
 }
 
 func (u *ui) csrf(idHash string) string {
@@ -369,6 +402,10 @@ func (u *ui) login(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusForbidden, "forbidden_origin")
 		return
 	}
+	if u.st.passkeyCount() > 0 { // once a passkey exists the console signs in with passkeys only: no key is even looked at
+		apiErr(w, http.StatusForbidden, "passkey_only")
+		return
+	}
 	key := u.clientKey(r)
 	b, ok := body(w, r, 4<<10)
 	if !ok {
@@ -381,7 +418,7 @@ func (u *ui) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	k, found := u.st.authKey(strings.TrimSpace(in.Key))
-	if !found || !k.has(scopeRead) {
+	if !found || !k.hasExact(scopeAdmin) { // only an admin key may start the passkey registration that follows
 		if u.signins.blocked(key) { // a valid key is never refused; guessing is
 			apiErr(w, http.StatusTooManyRequests, "rate_limited")
 			return
@@ -391,13 +428,14 @@ func (u *ui) login(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	h := u.startSession(w, r, k)
+	h := u.startSession(w, r, uiSession{keyID: k.ID})
 	u.log.log("ui_signin", "key", k.ID)
 	writeJSON(w, http.StatusOK, u.sessionDoc(r, k, h))
 }
 
-// startSession signs the key in: a new session and its cookie. It returns the session's id hash.
-func (u *ui) startSession(w http.ResponseWriter, r *http.Request, k apiKey) string {
+// startSession opens a session as sess describes (its key or passkey, and its freshness): a new session and its cookie.
+// It returns the session's id hash.
+func (u *ui) startSession(w http.ResponseWriter, r *http.Request, sess uiSession) string {
 	value := base64.RawURLEncoding.EncodeToString(randBytes(32))
 	h := sha256hex(value)
 	now := u.now()
@@ -411,7 +449,8 @@ func (u *ui) startSession(w http.ResponseWriter, r *http.Request, k apiKey) stri
 		}
 		delete(u.sessions, oldest)
 	}
-	u.sessions[h] = &uiSession{keyID: k.ID, created: now, last: now}
+	sess.created, sess.last = now, now
+	u.sessions[h] = &sess
 	u.mu.Unlock()
 	u.setCookie(w, r, value, int(uiAbsolute/time.Second))
 	return h
@@ -420,6 +459,9 @@ func (u *ui) startSession(w http.ResponseWriter, r *http.Request, k apiKey) stri
 // sessionDoc is what the console learns on sign-in: its CSRF value and who it is. address and network are the address
 // the console is reached from and the network around it (/32, or /64 for IPv6), for "add my network".
 func (u *ui) sessionDoc(r *http.Request, k apiKey, idHash string) map[string]any {
+	if k.ID != consoleKeyID { // a key session: the console may do nothing but register a passkey
+		return map[string]any{"csrf": u.csrf(idHash), "passkeyRequired": true, "name": k.Name, "scopes": []string{}, "keyId": k.ID, "serverName": u.cfg.ServerName, "version": version}
+	}
 	doc := map[string]any{"csrf": u.csrf(idHash), "keyId": k.ID, "name": k.Name, "scopes": k.Scopes, "serverName": u.cfg.ServerName, "version": version}
 	if ip := u.clientAddress(r); ip != "" {
 		doc["address"], doc["network"], doc["addressShared"] = ip, networkOf(ip), addressMayBeShared(ip, r.RemoteAddr)
@@ -495,26 +537,61 @@ func (u *ui) logout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, struct{}{})
 }
 
-// current returns the signed-in key; a session whose key was removed is over.
+func (u *ui) endSession(h string) {
+	u.mu.Lock()
+	delete(u.sessions, h)
+	u.mu.Unlock()
+}
+
+// signedIn returns the live session of the request and who it acts as: the console (a passkey session, ending when its
+// passkey is removed) or, while no passkey exists, the admin key that signed in (a key session, ending when the key is
+// removed, lacks admin, or a passkey appears: from then on only passkeys sign in). It answers 401 otherwise.
+func (u *ui) signedIn(w http.ResponseWriter, r *http.Request, touch bool) (uiSession, string, apiKey, bool) {
+	s, h := u.sessionAt(r, touch)
+	if s == nil {
+		apiErr(w, http.StatusUnauthorized, "unauthorized")
+		return uiSession{}, "", apiKey{}, false
+	}
+	if s.cred != "" {
+		if _, ok := u.st.passkeyByID(s.cred); ok {
+			return *s, h, consoleKey(), true
+		}
+	} else if u.st.passkeyCount() == 0 {
+		if k, ok := u.st.keyByID(s.keyID); ok && k.hasExact(scopeAdmin) {
+			return *s, h, k, true
+		}
+	}
+	u.endSession(h)
+	apiErr(w, http.StatusUnauthorized, "unauthorized")
+	return uiSession{}, "", apiKey{}, false
+}
+
+// current returns who the session acts as; a key session that has not registered a passkey yet is refused with
+// 403 passkey_required: it reaches nothing of the console.
 func (u *ui) current(w http.ResponseWriter, r *http.Request) (apiKey, string, bool) {
 	return u.currentAt(w, r, true)
 }
 
 func (u *ui) currentAt(w http.ResponseWriter, r *http.Request, touch bool) (apiKey, string, bool) {
-	s, h := u.sessionAt(r, touch)
-	if s == nil {
-		apiErr(w, http.StatusUnauthorized, "unauthorized")
+	s, h, k, ok := u.signedIn(w, r, touch)
+	if !ok {
 		return apiKey{}, "", false
 	}
-	k, ok := u.st.keyByID(s.keyID)
-	if !ok || !k.has(scopeRead) {
-		u.mu.Lock()
-		delete(u.sessions, h)
-		u.mu.Unlock()
-		apiErr(w, http.StatusUnauthorized, "unauthorized")
+	if s.cred == "" {
+		apiErr(w, http.StatusForbidden, "passkey_required")
 		return apiKey{}, "", false
 	}
 	return k, h, true
+}
+
+// passkeySession is current for the calls that also need the session itself.
+func (u *ui) passkeySession(w http.ResponseWriter, r *http.Request) (uiSession, string, apiKey, bool) {
+	s, h, k, ok := u.signedIn(w, r, true)
+	if ok && s.cred == "" {
+		apiErr(w, http.StatusForbidden, "passkey_required")
+		return uiSession{}, "", apiKey{}, false
+	}
+	return s, h, k, ok
 }
 
 func (u *ui) sessionInfo(w http.ResponseWriter, r *http.Request) {
@@ -522,7 +599,7 @@ func (u *ui) sessionInfo(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}
-	k, h, ok := u.current(w, r)
+	_, h, k, ok := u.signedIn(w, r, true)
 	if !ok {
 		return
 	}
@@ -557,7 +634,11 @@ func (u *ui) api(w http.ResponseWriter, r *http.Request, rest string) {
 		apiErr(w, http.StatusTooManyRequests, "rate_limited")
 		return
 	}
-	u.integ.serve(w, r, principal{key: &k, bigBody: true}, rest)
+	p := principal{key: &k, bigBody: true}
+	if k.ID == consoleKeyID {
+		p = principal{console: true, bigBody: true}
+	}
+	u.integ.serve(w, r, p, rest)
 }
 
 // pairing issues a pairing and draws its QR code as an image the page can show without any script.

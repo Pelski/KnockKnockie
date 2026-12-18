@@ -72,7 +72,7 @@ func TestAdminScopeIsNotHonouredOnTheAPIHostByDefault(t *testing.T) {
 	if rec.Code != 200 {
 		t.Errorf("bearer on the console listener: %d", rec.Code)
 	}
-	c, _ := e.uiSignIn(admin, true)
+	c, _ := e.uiSignIn(true)
 	if rec := e.uiDo("GET", "/api/v1/keys", uiOpts{https: true, cookie: c}); rec.Code != 200 {
 		t.Errorf("session on the console listener: %d", rec.Code)
 	}
@@ -100,7 +100,7 @@ func TestSettingsBodiesAreLimitedOnTheAPIHostOnly(t *testing.T) {
 	if c := e.keyCall(admin, "PUT", "/api/v1/settings", map[string]any{"etag": cur.ETag, "settings": cur.Settings}, nil); c != 413 {
 		t.Errorf("a 130 KB settings document on the app API: %d", c)
 	}
-	c, csrf := e.uiSignIn(admin, true)
+	c, csrf := e.uiSignIn(true)
 	rec := e.uiDo("PUT", "/api/v1/settings", uiOpts{https: true, cookie: c, csrf: csrf, body: map[string]any{"etag": cur.ETag, "settings": cur.Settings}})
 	if rec.Code != 200 {
 		t.Errorf("the same document on the console: %d %s", rec.Code, rec.Body.String())

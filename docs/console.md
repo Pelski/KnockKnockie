@@ -4,7 +4,7 @@ The console is the server's own web interface: who is knocking, who is let in, t
 pages, the limits. It is an ordinary web page served by the server (no framework, no external resources, no CDN), and it is built on the same
 [API](api.md) as everything else, so nothing in it is magic: whatever it does you can do with `curl` or the command line.
 
-It is optional and it is a **sensitive** surface: whoever signs in with an `admin` key controls the gate. Read [Exposing it safely](#exposing-it-safely)
+It is optional and it is a **sensitive** surface: whoever signs in controls the gate (with a passkey; see [Signing in](#signing-in)). Read [Exposing it safely](#exposing-it-safely)
 before you publish it.
 
 ## Turning it on
@@ -13,13 +13,13 @@ The console has its own listener, `admin_listen` (default `127.0.0.1:8082`; empt
 address unless you say otherwise, and a non-loopback `admin_listen` needs `proxy_secret` (or `allow_open_gate`, for a network where
 nobody untrusted can connect), and must differ from `listen` and `api_listen`. The container image listens on `:8082` for the proxy.
 
-You sign in with an API key. You get the first one in one of two ways:
+The first sign-in uses an **admin API key**, and the console then asks you to register a **passkey**; from then on it signs in by passkey only ([Signing in](#signing-in)). You get the first key in one of two ways:
 
 - **In the browser, from the one-time setup link.** On a **truly first start** (none of `keys.json`, `devices.json`, `sessions.json` and `settings.json` exists in the state directory) the server prints once a link as a plain line on **standard error**
   (the structured log only says `setup_link_issued`, never the token): `<console_url>/setup#<token>`. Set `console_url` (the public https address of the console, for example `https://console.example.com`, inside `cookie_domain` and a different host from `public_url`; the compose files and the systemd
   example already do) so that the link carries your address; without it the link is the path alone, and on a loopback console the server also prints a `http://127.0.0.1:<port>/setup#…`
-  form for this machine. The token is 256 random bits, kept only as a hash, valid for **30 minutes** and **one use**, and refused as soon as any admin key exists. The setup page takes it
-  from the address (the browser does not send the fragment to the proxy, but the complete link is in the startup output), makes the first admin key, **shows it once**, and signs you in; then the [setup guide](#the-setup-guide) starts. If the link
+  form for this machine (`localhost`, not the address: a passkey cannot be bound to an IP address). The token is 256 random bits, kept only as a hash, valid for **30 minutes** and **one use**, and refused as soon as any admin key exists. The setup page takes it
+  from the address (the browser does not send the fragment to the proxy, but the complete link is in the startup output), makes the first admin key, **shows it once**, and signs you in; the console then asks you to **add a passkey**, and after that the [setup guide](#the-setup-guide) starts. If the link
   has expired, there is no second link (a later start prints only the command-line hint): use the command line below. Option `setup_link: false` turns the link, and the gate window, off.
 - **On the command line:**
 
@@ -29,15 +29,14 @@ You sign in with an API key. You get the first one in one of two ways:
 
   (In docker compose: `docker compose exec knockknockie /knockknockie keys create --name console --scope admin`.)
 
-The key is shown once. A key with
-`admin` can use every screen; a key with only `read` can sign in and sees Overview and About. To decide requests from the console the key
-also needs `approve` (`--scope admin --scope approve`); see [the warning](api.md#keys-and-scopes) before giving one out.
+The key is shown once. Only a key with `admin` can start the console's sign-in (a key without it could not register a passkey); once a passkey exists, keys no longer sign in to the console at all and keep serving
+[the API](api.md), scripts and the command line.
 
-**Try it on the machine itself.** Open `http://127.0.0.1:8082/` (or `http://localhost:8082/`, or `http://[::1]:8082/`) on the server, or through an SSH tunnel
+**Try it on the machine itself.** Open `http://localhost:8082/` on the server (`http://127.0.0.1:8082/` and `http://[::1]:8082/` also reach the console, but a **passkey cannot be registered or used on an IP address**: use `localhost`), or through an SSH tunnel
 (`ssh -L 8082:127.0.0.1:8082 server`, then the same address on your own machine). A connection counts as "this machine's own browser", and then needs **no proxy secret** even when
 `proxy_secret` is set and may sign in over plain http, only when **all** of these hold: the peer is loopback and `admin_listen` is bound to loopback; there is no
 `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` header; the `Host` header is `localhost`, `127.0.0.1` or `[::1]` **with the listener's port**; an `Origin`, if there is one, is
-`http://` plus that same host; and `Sec-Fetch-Site` is not cross-site. Anything else still needs the secret (a `404` otherwise), and the sign-in still needs a key.
+`http://` plus that same host; and `Sec-Fetch-Site` is not cross-site. Anything else still needs the secret (a `404` otherwise), and the sign-in still needs a key or a passkey. A passkey registered at `localhost` belongs to `localhost`: it does not work at the public console address, and the other way round.
 
 **A proxy on the same machine is not "this machine's browser".** It connects from loopback too, so it must send `X-KK-Proxy-Secret` (or at least a forwarded header, which the
 Caddy, Traefik and nginx examples all add); a forwarder that sends neither, and passes a visitor-chosen `Host`, gets `404` (or `https_required` for the sign-in), not the loopback
@@ -51,7 +50,7 @@ gate, with a pass), or running on the server.
 
 The recommended place is **behind the gate itself**: published like any protected site, so a stranger never sees its sign-in page and
 you let yourself in from your phone, and it still asks for an API key. This is what the examples in `deploy/` do, as `console.<your domain>`.
-That gives two independent locks: an approval, and a key.
+That gives two independent locks: an approval, and a passkey.
 
 What the proxy must do, whichever you use:
 
@@ -120,7 +119,7 @@ location, `@kk_page`, `/_w/`), and in `location /` the proxy to the console:
 **Chicken and egg, and the setup window.** If the console is behind the gate and you have no phone paired yet, you cannot approve yourself. For exactly this, **while a setup link is open**
 (a live token, no admin key yet) **and `console_url` is set**, the gate lets through, without any approval, only `GET`/`HEAD /setup`, `/ui/app.js`, `/ui/app.css`, `/ui/mark.svg`, `/ui/favicon-light.svg`, `/ui/favicon-dark.svg`, `/ui/session`
 and `POST /ui/setup` on the console host: the page that creates the first key. Everything else on the console host, and every other host, is gated as usual, and a `block` rule still wins. The
-window closes with the token. Setup then gives **your browser** a **one-hour gate session** for the console host's application and nothing else (it is recorded as approved by the new key, so
+window closes with the token. (A passkey recovery link opens the same kind of window for exactly `GET`/`HEAD /recover`, the three assets, and `POST /ui/recover/begin` and `/ui/recover/finish`, while the link is live; see [Signing in](#signing-in).) Setup then gives **your browser** a **one-hour gate session** for the console host's application and nothing else (it is recorded as approved by the new key, so
 removing the key takes it back), so you are not locked out of the console host before a phone exists. After that: pair a phone (the guide's second step), or add a rule that lets your own network
 in ([rules.md](rules.md)); `knockknockie rules`, `settings` and `keys` work without the console, and the loopback address above works without a phone.
 
@@ -129,22 +128,38 @@ in ([rules.md](rules.md)); `knockknockie rules`, `settings` and `keys` work with
 
 ## Signing in
 
-The sign-in screen asks for an API key. The server checks it, then keeps a **session** for it: the browser holds only an opaque cookie (`HttpOnly`,
-`SameSite=Strict`, `__Host-` and `Secure` over https; a plain `kk_ui` cookie only for a direct loopback connection) and the key itself is forgotten
-by the page. A session ends after **15 minutes without use**, or 8 hours at the most, or when its key is removed; there are at most 50. The console's own background polling (the state, the
-event stream, a waiting pairing) does **not** count as use, so an open tab left alone still signs out after 15 minutes; only what you do counts. Every change
-(`POST`, `PUT`, `DELETE`) must carry the session's CSRF token and come from the console's own origin. Failed sign-ins are limited per address
-(`pair_attempts` per `pair_window`, like pairing), but **a valid key is never refused because of that count** (a stranger cannot lock you out), and a request with no key or a malformed one
-counts for nothing; the answer for a wrong key never says why. A key with the scope `read` or `admin` can sign in; a
-key with only `relay` or `approve` cannot.
+**First sign-in: the admin key.** The sign-in screen asks for an admin API key as long as no passkey exists (the screen learns that from `GET /ui/signin`, which answers only `{"passkeys": true|false}`). The server checks the key and keeps a **session**: the browser holds only an opaque cookie
+(`HttpOnly`, `SameSite=Strict`, `__Host-` and `Secure` over https; a plain `kk_ui` cookie only for a direct loopback connection). A session started with a key can do **one thing: register a passkey**. The console shows a full-screen *Add a passkey* step and nothing else, and the server enforces it:
+every other console call answers `403 passkey_required` until a passkey exists. A deployment that already has admin keys but no passkey goes through exactly this once (so does one whose `passkeys.json` was lost). Only a key with the `admin` scope can start this (a key with only `read` is refused like a wrong key).
 
-The pages carry a strict Content-Security-Policy with no inline script or style and no external resource; the gate's own pages stay script-free.
+**From then on: passkeys only.** Once any passkey exists, the sign-in screen shows **Sign in with a passkey** and no key field, and `POST /ui/login` answers `403 passkey_only` for every key, valid or not, without looking at it. A session that a key had started ends when the first passkey appears. A passkey session acts as the
+console itself: `admin` plus the right to decide requests (it is not an API key and has no secret to leak); decisions made in it are recorded as made by "Console". API keys keep working as bearer tokens on `/api/v1` (including on this listener) and on the command line.
+
+What the server checks (WebAuthn, standard library only; the attestation statement is not evaluated, a passkey proves itself by signing in):
+
+- **Registration** asks the browser for a discoverable credential when it can (`residentKey: preferred`), `userVerification: required`, attestation `none`, and the algorithms ES256, EdDSA and RS256 (2048 to 4096 bits). The reply must carry the challenge, the exact console origin, a relying-party hash of the console host, *user present* and *user verified*, the same credential id the browser reported, and a COSE key that is a real point on its curve. The attestation object is parsed with a small bounded CBOR reader (no indefinite lengths, no tags, limits on size, depth and items).
+- **Sign-in** is `navigator.credentials.get` with no allowed credentials (the browser offers the passkeys of this site) and user verification required. The signature over `authenticatorData || SHA-256(clientDataJSON)` is checked with the stored key. A **signature counter that goes back** (both the stored and the new value nonzero, new not greater) is refused as a possible clone; authenticators that keep no counter report zero and are fine.
+- **Challenges** are 32 random bytes kept in the server's memory, **single use** (taken even when the answer is wrong) and good for **5 minutes**; a registration challenge belongs to the session that asked for it, a recovery challenge to its link. Failed sign-ins are rate-limited per address like key sign-in (`pair_attempts` per `pair_window`), and **a valid passkey sign-in is never refused because of that count**; every failure is the same `401`.
+- **The relying party** is the host of `console_url` and the origin is `console_url` exactly (default ports dropped). Without `console_url` the host the proxy reports (`X-Forwarded-Host`) is used, which is weaker: set `console_url`. A browser on this machine at a loopback address uses that address, but the name must be `localhost`: browsers refuse a passkey for an IP address (`400 passkey_host`).
+
+The console's own endpoints for this, all on the console listener: `GET /ui/signin`; `POST /ui/login` (key, first sign-in only); `POST /ui/passkey/login/begin|finish`, `/ui/passkey/reauth/begin|finish`, `/ui/passkey/register/begin|finish`; `GET /ui/passkeys` and `PUT`/`DELETE /ui/passkeys/<id>`; `POST /ui/recover/begin|finish`. They are not part of the integration API.
+
+**Passkeys page.** `/passkeys` lists the passkeys (name, added, last used, the one this session stands on), renames and removes them, and adds more. **Adding needs a fresh passkey check**: a passkey sign-in counts for 5 minutes; after that the page asks you to confirm with an existing passkey first (a second prompt), and each added passkey uses that up. A passkey session ends when its passkey is removed. **The last passkey cannot be removed in the console** (`409 last_passkey`); keep at least two, on different devices. The state is in `passkeys.json` (public keys only).
+
+**Lost every passkey.** On the machine: `knockknockie passkeys reset` prints a **recovery link**, `<console_url>/recover#<token>` (and a `http://localhost:<port>/recover#<token>` form on a loopback console). It works **once**, for **30 minutes**, carries the token in the fragment, and is kept only as a hash in memory (a newer link replaces it; a restart forgets it). Opening it shows a page that registers a new passkey **without signing in** and signs that browser in. Nothing is used up until a passkey is actually registered, so a cancelled prompt can be retried. While the link is live, and `console_url` is set, the gate lets that page through without an approval, like the first-run window (exactly the requests listed under [Exposing it safely](#exposing-it-safely)); the browser that recovers also gets the same one-hour console gate session as after setup.
+By default the existing passkeys are **kept**; `passkeys reset --remove-all` removes them first, which also ends every console session that stood on one, and leaves the console in the first-sign-in state (an admin key signs in once) until the new passkey exists. `knockknockie passkeys` lists them with their ids and `passkeys remove <id>` removes one (the command line may remove the last one: it is the way back in).
+
+**Sessions.** A session ends after **15 minutes without use**, or 8 hours at the most, or when its passkey is removed; there are at most 50. The console's own background polling (the state, the
+event stream, a waiting pairing) does **not** count as use, so an open tab left alone still signs out after 15 minutes; only what you do counts. Every change
+(`POST`, `PUT`, `DELETE`) must carry the session's CSRF token and come from the console's own origin. Registering the first passkey replaces the session (a new cookie and CSRF token).
+
+The pages carry a strict Content-Security-Policy with no inline script or style and no external resource (unchanged: WebAuthn needs no relaxation); the gate's own pages stay script-free.
 The console is in English.
 
 ## Addresses
 
-The console has real addresses (the History API; there are no `#/` routes): `/` (Overview), `/rules`, `/apps`, `/devices`, `/keys`, `/webhooks`, `/appearance`, `/limits`, `/about`, and the setup guide at `/guide`. The first-run
-page stays `/setup#<token>`, which is why the guide is not at `/setup`. Some states live in the path: `/guide/<proxy|phone|notify|access|signin|cannot|done>` opens that step, and `/rules/advanced`, `/devices/advanced`,
+The console has real addresses (the History API; there are no `#/` routes): `/` (Overview), `/rules`, `/apps`, `/devices`, `/keys`, `/webhooks`, `/appearance`, `/limits`, `/passkeys`, `/about`, and the setup guide at `/guide`. The first-run
+page stays `/setup#<token>`, which is why the guide is not at `/setup`, and the recovery page is `/recover#<token>`. Some states live in the path: `/guide/<proxy|phone|notify|access|signin|cannot|done>` opens that step, and `/rules/advanced`, `/devices/advanced`,
 `/devices/pair`, `/keys/new`, `/webhooks/new` and `/apps/new` open that panel. Reload and deep links work, Back and Forward stay in the console and restore the scroll position, the page title follows the screen, focus moves to the
 screen's heading, and after signing in you land where you asked (only a bare `/` right after signing in goes to `/guide` while setup is unfinished). Old `#/rules`-style bookmarks are converted. An unknown path shows a
 *Not found* view inside the console; the server answers `404` with that page for a browser navigation only, and a plain JSON `404` for assets, the API and images.
@@ -178,7 +193,7 @@ After the first sign-in the console opens a **Setup** guide at `/guide` of seven
 
 ## The screens
 
-What you see depends on the key's scopes: `read` shows **Overview** and **About**; `admin` shows everything; deciding on the Overview needs `approve`. The menu is a sidebar in groups
+A passkey session is the owner and sees everything (admin, and it may decide requests on the Overview). The menu is a sidebar in groups
 (*Activity*, *Access*, *Integrations*, *Settings*); on a medium-width window it shrinks to icons, and on a phone it is a drawer. It follows the system's light or dark setting.
 
 **Motion.** Changes to a list or a view animate: rows enter, leave and move when a knock arrives, is decided or expires, counters tick, and menus, the drawer, toasts, disclosures and the setup steps have an enter and an exit, with skeletons while something loads. Only `transform` and `opacity` move, for 120 to 260 ms, and with `prefers-reduced-motion` things fade and nothing moves.
@@ -205,7 +220,9 @@ fingerprint). Each phone has **Send a test notification** (disabled, with the re
 name, platform and key by hand ([integrations.md](integrations.md)).
 
 **API keys.** A table of the keys (name, scopes, created, last used) and a form to make one: a name and the scopes, each with a one-line explanation. The new key is
-shown **once**, with a Copy button. Removing a key takes back what it approved.
+shown **once**, with a Copy button. Removing a key takes back what it approved. These keys are for other software and the command line: the console itself signs in with a passkey.
+
+**Passkeys.** The passkeys that sign in to the console: add, rename, remove, and how to recover ([Signing in](#signing-in)).
 
 **Webhooks.** A table with a dot for the last delivery; each webhook: URL, the events it gets, a new secret (leave empty to keep the current one), *Save*, *Send a test*, *Delivery log* (the last 20 results),
 *Remove*; and a form for a new one (the generated secret is shown once). See [webhooks.md](webhooks.md).
@@ -233,6 +250,6 @@ A setting that is present in the configuration file or the environment is **fixe
 - The console cannot change **bootstrap** options (listeners, state directory, cookie domain, cookie names, proxy secret and header trust, push credentials,
   `public_url`): they need a restart and live in the configuration file and the environment.
 - Everything it writes goes through the same validation as a configuration file. A mistake is an error message, not a broken gate.
-- The console and the CLI talk to the same state: a key made with `knockknockie keys create` signs in at once.
+- The console and the CLI talk to the same state: a key made with `knockknockie keys create` works on the API at once (and signs in to the console only until a passkey exists).
 - The UI script is syntax-checked and every endpoint it calls is covered by tests, and it was looked at in a real WebKit (not in Chromium or on a phone): try it
   once (sign in, change a setting, send a webhook test) before you depend on it.

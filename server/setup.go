@@ -136,11 +136,9 @@ func (s *setupToken) announce(stderr io.Writer) {
 	s.log.log("setup_link_issued", "validMinutes", int(setupTTL/time.Minute), "until", until.UTC().Format(time.RFC3339))
 	fmt.Fprintf(stderr, "\nknockknockie: no admin key yet. To set the server up in your browser, open this link within %d minutes (it works once):\n\n  %s\n", int(setupTTL/time.Minute), link)
 	if s.cfg.AdminListen != "" {
-		if host, port, err := net.SplitHostPort(s.cfg.AdminListen); err == nil && loopbackAddr(s.cfg.AdminListen) {
-			if host == "" {
-				host = "127.0.0.1"
-			}
-			fmt.Fprintf(stderr, "  or, on this machine:  http://%s%s\n", net.JoinHostPort(host, port), frag)
+		if _, port, err := net.SplitHostPort(s.cfg.AdminListen); err == nil && loopbackAddr(s.cfg.AdminListen) {
+			// localhost, not the address: a passkey cannot be bound to an IP address
+			fmt.Fprintf(stderr, "  or, on this machine:  http://%s%s\n", net.JoinHostPort("localhost", port), frag)
 		}
 	}
 	fmt.Fprint(stderr, "\nOr make the key on the command line: knockknockie keys create --name console --scope admin\n\n")
@@ -185,7 +183,7 @@ func (u *ui) setup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	addr := u.clientKey(r)
-	if !u.setupTok.take(strings.TrimSpace(in.Token)) {
+	if u.st.passkeyCount() > 0 || !u.setupTok.take(strings.TrimSpace(in.Token)) {
 		if u.signins.blocked(addr) { // a valid token is never refused; guessing is
 			apiErr(w, http.StatusTooManyRequests, "rate_limited")
 			return
@@ -201,7 +199,7 @@ func (u *ui) setup(w http.ResponseWriter, r *http.Request) {
 		apiErr(w, http.StatusInternalServerError, errStorage)
 		return
 	}
-	h := u.startSession(w, r, k)
+	h := u.startSession(w, r, uiSession{keyID: k.ID})
 	u.gateSession(w, r, k)
 	u.log.log("ui_setup_done", "key", k.ID)
 	doc := u.sessionDoc(r, k, h)

@@ -21,6 +21,7 @@ const maxSettingsBody = 1 << 20 // a settings document can hold a logo (base64, 
 // principal is an authenticated caller.
 type principal struct {
 	key     *apiKey // an integration key, or the key a UI session signed in with
+	console bool    // a console session signed in with a passkey: the owner at the console (admin, and may decide requests)
 	root    bool    // the admin socket
 	noAdmin bool    // the admin scope (and the read it implies) is not honoured here: the public app API without api_admin
 	bigBody bool    // may send a settings document with a logo (the console and the socket); the app API takes 64 KiB at most
@@ -29,6 +30,9 @@ type principal struct {
 func (p principal) has(scope string) bool {
 	if p.root {
 		return scope == scopeAdmin || scope == scopeRead
+	}
+	if p.console {
+		return scope == scopeAdmin || scope == scopeRead || scope == scopeApprove
 	}
 	if p.key == nil {
 		return false
@@ -43,6 +47,9 @@ func (p principal) has(scope string) bool {
 func (p principal) streamID() string {
 	if p.root {
 		return "socket"
+	}
+	if p.console {
+		return keyApproverTag + consoleKeyID
 	}
 	return keyApproverTag + p.key.ID
 }
@@ -223,6 +230,9 @@ func (g *integ) undo(w http.ResponseWriter, r *http.Request, p principal) {
 			return
 		}
 		act, ok = actor{KeyID: "console", Approve: true}, true
+		if p.console {
+			act = actor{KeyID: consoleActor, Approve: true}
+		}
 		if p.key != nil {
 			act = actor{KeyID: p.key.approverID(), Key: p.key.ID, Approve: true}
 		}
@@ -282,6 +292,9 @@ func (g *integ) actorFor(w http.ResponseWriter, p principal, keyID *string, sig 
 		if sig != "" {
 			apiErr(w, http.StatusBadRequest, errBadRequest)
 			return actor{}, false
+		}
+		if p.key == nil { // the console, signed in with a passkey
+			return actor{KeyID: consoleActor, Approve: true}, true
 		}
 		return actor{KeyID: p.key.approverID(), Key: p.key.ID, Approve: true}, true
 	case p.has(scopeRelay):

@@ -18,7 +18,7 @@ const stateVersion = 1
 var stateFiles = []struct {
 	bit  uint8
 	name string
-}{{fDevices, "devices.json"}, {fSessions, "sessions.json"}, {fRequests, "requests.json"}, {fEntries, "entries.json"}, {fKeys, "keys.json"}, {fHooks, "webhooks.json"}}
+}{{fDevices, "devices.json"}, {fSessions, "sessions.json"}, {fRequests, "requests.json"}, {fEntries, "entries.json"}, {fKeys, "keys.json"}, {fHooks, "webhooks.json"}, {fPasskeys, "passkeys.json"}}
 
 type devicesFile struct {
 	Version int       `json:"version"`
@@ -82,6 +82,13 @@ func (s *store) marshal(bit uint8) ([]byte, error) {
 			f.Webhooks = append(f.Webhooks, h)
 		}
 		sort.Slice(f.Webhooks, func(i, j int) bool { return f.Webhooks[i].ID < f.Webhooks[j].ID })
+		return json.Marshal(f)
+	case fPasskeys:
+		f := passkeysFile{Version: stateVersion, Passkeys: make([]*passkey, 0, len(s.passkeys))}
+		for _, p := range s.passkeys {
+			f.Passkeys = append(f.Passkeys, p)
+		}
+		sort.Slice(f.Passkeys, func(i, j int) bool { return f.Passkeys[i].ID < f.Passkeys[j].ID })
 		return json.Marshal(f)
 	default:
 		f := entriesFile{Version: stateVersion, Entries: make([]*attempt, 0, len(s.attempts))}
@@ -338,6 +345,31 @@ func (s *store) load() error {
 			s.hooks[h.ID] = h
 		}
 	}
+	var pf passkeysFile
+	if found, err := readState(filepath.Join(s.dir, "passkeys.json"), &pf, func() int { return pf.Version }); err != nil {
+		if !found {
+			return err
+		}
+		if e := s.setAside(filepath.Join(s.dir, "passkeys.json"), err); e != nil {
+			return e
+		}
+		pf = passkeysFile{}
+		s.degraded = append(s.degraded, "passkeys.json was damaged and set aside: no passkey exists, so the console signs in with an admin API key once and asks for a new passkey (or run knockknockie passkeys reset)")
+	}
+	for _, p := range pf.Passkeys {
+		if p == nil || p.ID == "" || len(s.passkeys) >= maxPasskeys {
+			continue
+		}
+		raw, err := b64.DecodeString(p.PublicKey)
+		if err == nil {
+			p.key, err = parseCOSEKey(raw)
+		}
+		if err != nil || p.key.alg != p.Alg || p.CredentialID == "" {
+			s.log.log("state_skipped", "file", "passkeys.json", "id", p.ID)
+			continue
+		}
+		s.passkeys[p.ID] = p
+	}
 	s.publishHooks()
 	s.revokeOrphans()
 	s.log.log("state_loaded", "devices", len(s.devices), "sessions", len(s.sessions), "requests", len(s.reqs), "entries", len(s.attempts))
@@ -351,7 +383,7 @@ func openStateDir(dir string, log *logger) (lock *os.File, ticketKey []byte, err
 }
 
 // stateFileNames are what the server writes into its directory.
-var stateFileNames = []string{"devices.json", "sessions.json", "requests.json", "entries.json", "keys.json", "webhooks.json", "settings.json", "push.json", "ticket.key"}
+var stateFileNames = []string{"devices.json", "sessions.json", "requests.json", "entries.json", "keys.json", "webhooks.json", "passkeys.json", "settings.json", "push.json", "ticket.key"}
 
 // openStateDirAs is openStateDir for the server user uid. Whoever can write in the directory can swap devices.json for
 // their own key, so the directory must be ours and private:
@@ -414,7 +446,7 @@ func openStateDirAs(dir string, log *logger, uid int) (lock *os.File, ticketKey 
 func (s *store) revokeOrphans() {
 	known := func(by string) bool {
 		id, isKey := strings.CutPrefix(by, keyApproverTag)
-		return !isKey || s.keys[id] != nil
+		return !isKey || id == consoleKeyID || s.keys[id] != nil
 	}
 	for _, sess := range s.sessions {
 		kept := sess.Grants[:0:0]

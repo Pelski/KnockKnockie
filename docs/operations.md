@@ -20,8 +20,8 @@ The project's own tests do not cover everything. Tried once by you, before the g
   request line and `Host` header differ (nginx), and look at the `ip` and `host` in `request_created`. With a CDN, check that it
   does not cache protected hosts.
 - **Revocation.** `knockknockie devices remove` a test device and `sessions end --all`, and see the browser refused.
-- **The console in a browser.** The console's script has been syntax-checked and its endpoints tested, but never run in a browser by the project's own tests: sign in,
-  change a rule and a setting, look at both previews, send a webhook test, and publish it only behind the gate.
+- **The console in a browser.** The console's script has been syntax-checked and its endpoints tested, but never run in a browser by the project's own tests: sign in with the admin key,
+  register a passkey, sign out and in with it, add a second passkey, try `knockknockie passkeys reset`, change a rule and a setting, look at both previews, send a webhook test, and publish it only behind the gate.
 - **Your rules.** `knockknockie rules test` with a host and path that must be blocked, one that must be allowed, an encoded one (`%2f`), and your home address; and then a real
   request through the proxy for each.
 
@@ -41,6 +41,7 @@ Everything the server remembers is in `state_dir` (`/data` in the container, `/v
 | `entries.json` | the refused-attempt history | the history is empty |
 | `settings.json` | the settings: rules, apps, default action, limits, retention, push texts and the page look (including the logo) | missing on a **first start** (no other state): seeded from your configuration. **Missing beside existing state, damaged or invalid: the server refuses to start** (see below; `reset_settings` uses the configuration's settings, default action `challenge`, and `health` reports it degraded). **Back this one up** if you manage rules in the console. |
 | `keys.json` | integration API keys (only a hash of each secret) | every key stops working; make new ones with `knockknockie keys create`. A **damaged** file is set aside as `keys.json.corrupt-<time>`, the server starts, `health` reports it as degraded, and **whatever the lost keys approved is taken back** (grants and approvals from a key that no longer exists are removed at load, so nothing stays that nobody can revoke) |
+| `passkeys.json` | the console's passkeys: credential id, **public key**, name, signature counter, dates (nothing in it can sign in) | the console signs in with an admin key once and asks for a new passkey, so **back it up** with the rest. A **damaged** file is set aside as `passkeys.json.corrupt-<time>`, the server starts, and `health` reports it as degraded. A restore also brings back removed passkeys: check `knockknockie passkeys` |
 | `webhooks.json` | webhooks, **including their signing secrets in clear** (the server must sign with them) | the webhooks are gone; add them again. A **damaged** file is set aside as `webhooks.json.corrupt-<time>`, the server starts, and `health` reports no webhook is delivered until they are added again |
 | `push.json` | push credentials set in the console (APNs key and ids, FCM service account), **in clear, mode 0600**; the options of the configuration win over it | the console-set credentials are gone: upload them again (or set the options). A **damaged** file makes the server refuse to start: restore it or remove it |
 | `ticket.key` | the key that signs the landing-page tickets | a new one is made; open landing pages and waiting pages stop working and the browser has to press again |
@@ -62,7 +63,7 @@ the same way. Keep a backup before upgrading, and do not run an older server on 
 ## Backup and restore
 
 **Treat every backup as a secret.** It can contain webhook signing secrets, APNs and FCM credentials uploaded in the
-console, `ticket.key`, device registrations and visitor history. Encrypt backups at rest, restrict access and store them
+console, `ticket.key`, device registrations, the console's passkeys (`passkeys.json`: public keys, so a copy cannot sign in, but it shows who can) and visitor history. Encrypt backups at rest, restrict access and store them
 outside the repository. Back up the proxy secret, startup configuration and any external secret files separately.
 
 Stop the server and copy the **whole** state directory, including `settings.json` (rules and apps). Individual files are
@@ -93,8 +94,8 @@ project being the directory name unless you set `-p`.)
 including after a VM or volume rollback. Stop the server, restore the files with their original owner (`knockknockie` for the
 unit, `65532` in the container), mode 0600 for files and 0700 for the directory, then start the server in isolation.
 
-Before reconnecting it, run `knockknockie sessions end --all`, review `knockknockie devices` and `knockknockie keys`,
-and remove any previously revoked entries with `devices remove <id>` and `keys remove <id>`. Review rules, apps,
+Before reconnecting it, run `knockknockie sessions end --all`, review `knockknockie devices`, `knockknockie keys` and `knockknockie passkeys`,
+and remove any previously revoked entries with `devices remove <id>`, `keys remove <id>` and `passkeys remove <id>`. Review rules, apps,
 webhook destinations and push credentials against the intended configuration. Check `knockknockie health` and test
 the rules before letting visitors back in.
 
@@ -146,7 +147,9 @@ A line looks like
 | `ui_setup_done`, `ui_setup_refused`, `ui_setup_error` | the first admin key was made in the browser (`key` id), or a setup attempt was refused (wrong, used or expired token) or failed |
 | `push_credentials_set`, `push_credentials_removed`, `push_credentials_error` | push credentials were set or removed in the console (`provider`, `keyId`; never the key), or storing them failed |
 | `key_created`, `key_removed` | an API key was made or removed (`id`, `scopes`; never the key) |
-| `ui_signin`, `ui_signin_failed` | a console sign-in (`key` id) or a failed one |
+| `ui_signin`, `ui_signin_failed` | a console sign-in with an admin key (`key` id; only until the first passkey exists) or a failed one |
+| `ui_passkey_signin`, `ui_passkey_refused`, `ui_passkey_first`, `ui_passkey_register_refused` | a console sign-in with a passkey (`passkey` id), one that did not verify (`why`), the first passkey registered after a key sign-in, a registration that did not verify |
+| `passkey_added`, `passkey_removed`, `passkeys_removed`, `passkey_reset_link_issued`, `ui_recover_done`, `ui_recover_refused` | passkey management (ids and counts only), a recovery link was printed (`validMinutes`, `removedAll`; never the token), a browser recovered with it, a recovery attempt was refused |
 | `settings_changed`, `settings_invalid`, `settings_corrupt`, `settings_error` | the settings were written; a stored document failed validation or was unreadable (the server refuses to start, or with `reset_settings` sets it aside and continues); a write failed |
 | `device_added`, `grant_ended` | a device added by public key; one grant of a session ended |
 | `webhook_saved`, `webhook_removed`, `webhook_failed`, `webhook_dropped`, `webhook_error` | webhook management (never the URL or secret); a delivery given up after its retries; dropped because the queue was full; an event that could not be encoded |
@@ -195,6 +198,7 @@ knockknockie rules                        # the rules and apps in order
 knockknockie rules test --url URL [--ip IP]   # what the gate would do with a request
 knockknockie settings get                 # the settings as JSON (what the console edits); `settings put FILE` replaces them
 knockknockie keys                         # API keys; `keys create --name N --scope S`, `keys remove ID`
+knockknockie passkeys                     # the console's passkeys; `passkeys remove ID`, `passkeys reset [--remove-all]` prints a one-time recovery link
 knockknockie webhooks                     # webhooks; `webhooks add --url U [--secret-file F|-]`, `webhooks test ID`, `webhooks remove ID`
 knockknockie pair [--name N] [--no-approve] [--pass-host H] [--no-wait]
 ```
@@ -228,9 +232,11 @@ Start with `knockknockie config check`, the log, and a request by hand ([install
 | The console shows a setting as read-only, or `PUT /api/v1/settings` answers `422 fixed` | That setting is also set in the configuration file or environment, which fixes it. Remove it there and restart, or change it there. `knockknockie settings get` and the About screen list what is fixed. |
 | The console answers `404` | The request had no `X-KK-Proxy-Secret` (or the wrong one): the console checks it like the gate. Or `admin_listen` is empty. |
 | Console sign-in says to sign in over https, or loops | The proxy does not send `X-Forwarded-Proto: https`, or the connection is plain http. Only a direct connection from the loopback address may sign in over http. |
-| Console sign-in says "that key was not accepted" | The key is wrong, removed, or has neither `read` nor `admin`. Failed sign-ins are rate-limited per address (`pair_attempts` per `pair_window`). A key is shown only once at creation: make a new one. |
+| The console shows *Sign in with a passkey* and I have none (new device, or lost) | Run `knockknockie passkeys reset` on the server and open the link in the browser that should get the passkey; add `--remove-all` if a device was lost or stolen. A passkey belongs to one console address (`console_url`, or `localhost` on the machine): open the console at the same address you registered it on. |
+| Adding a passkey says "already registered here", or the prompt closes at once | That authenticator already holds a passkey for this console (a second one needs another device or security key); or the page was not focused, or the browser has no passkey support for this address (an IP address, or plain http outside localhost). |
+| Console sign-in says "that key was not accepted" | The key is wrong, removed, or does not have the `admin` scope (only an admin key starts the first sign-in), or a passkey already exists: then keys do not sign in at all (`passkey_only`). Failed sign-ins are rate-limited per address (`pair_attempts` per `pair_window`). A key is shown only once at creation: make a new one. |
 | A webhook receiver sees nothing, or the log shows `status 401` | Check the delivery log (console, or `GET /api/v1/webhooks/<id>/deliveries`) and `knockknockie webhooks test <id>`. 401 usually means the receiver's secret differs; a connection error means the URL is not reachable from the server; a URL that is not https or private is refused when saved ([webhooks.md](webhooks.md)). |
-| I lost the admin key (the console key) | The key is shown once and only a hash is kept. On the machine: `knockknockie keys create --name console --scope admin` makes a new one while the server runs (and `keys remove <id>` the old one). A **setup link is not printed again** on a later start (only the hint); if no admin key is left at all (for example `keys.json` was deleted), make one with `knockknockie keys create` on the machine (it talks to the **running** server through the admin socket, so start the server first). The state directory is the secret. |
+| I lost the admin key (the console key) | The key is shown once and only a hash is kept. The console itself signs in with a passkey once one exists, so the key matters only for scripts, the command line and a first sign-in (lost passkeys: `knockknockie passkeys reset`). On the machine: `knockknockie keys create --name console --scope admin` makes a new one while the server runs (and `keys remove <id>` the old one). A **setup link is not printed again** on a later start (only the hint); if no admin key is left at all (for example `keys.json` was deleted), make one with `knockknockie keys create` on the machine (it talks to the **running** server through the admin socket, so start the server first). The state directory is the secret. |
 | The server will not start: "`push.json` is damaged" | The console-set push credentials cannot be read. Restore the file from a trusted backup, or remove it and upload the credentials again in the console's setup guide. |
 | The server will not start: "`settings.json` is damaged or no longer valid" | The stored settings cannot be read, fail validation, or **the file is missing while `devices.json` and friends exist** (someone deleted it, or a restore forgot it) (a damaged disk, a hand edit, a version change). The server refuses rather than silently replace the rules and apps you changed at runtime. Restore the file from a backup or fix it; or start **once** with `KNOCKKNOCKIE_RESET_SETTINGS=true`: the damaged file is kept as `settings.json.corrupt-<time>` and the configuration's settings are used (default action `challenge`). Then **remove the variable** (while it is on it replaces missing or damaged settings at every start, and says so in the log and in `config check`) and reapply your rules with `knockknockie settings put`. |
 | `403 admin_listener_only` on `/api/v1/...` | An `admin` key used on the public API host: admin calls belong on the console host (behind the gate), or turn on `api_admin` knowing what it means ([api.md](api.md#where-it-is-served)). |

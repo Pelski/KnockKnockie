@@ -33,6 +33,10 @@ Usage:
   knockknockie keys                            list integration API keys
   knockknockie keys create --name N --scope S... [--scope S]   make a key (scopes: read, relay, approve, admin); shown once
   knockknockie keys remove <id>                remove a key (what it approved is taken back)
+  knockknockie passkeys                        list the console's passkeys
+  knockknockie passkeys remove <id>            remove a passkey (the console then needs another, or signs in once with an admin key)
+  knockknockie passkeys reset [--remove-all]   print a one-time link (30 minutes) that adds a passkey without signing in, for when
+                                               every passkey is lost; --remove-all also removes the existing ones
   knockknockie webhooks                        list webhooks
   knockknockie webhooks add --url U [--event E]... [--secret-file F|-]   add one (default: every event); a generated secret is shown once
   knockknockie webhooks test <id>              send a test delivery
@@ -91,6 +95,8 @@ func runCLI(args []string, env func(string) string, stdout, stderr io.Writer, tt
 		return cmdRules(rest, env, stdout, stderr)
 	case "settings":
 		return cmdSettings(rest, env, stdout, stderr)
+	case "passkeys":
+		return cmdPasskeys(rest, env, stdout, stderr)
 	}
 	fmt.Fprintf(stderr, "knockknockie: unknown command %q\n\n%s", cmd, usage)
 	return 2
