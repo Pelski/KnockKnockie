@@ -28,6 +28,7 @@ struct SessionRowView: View {
                         Spacer(minLength: 8)
                         Text(verbatim: Format.shortRemaining(until: grant.expiresAt)).monospacedDigit()
                         ProgressView(value: Self.fraction(of: grant, in: session))
+                            .scaleEffect(x: 1, y: 1.25) // the system bar is 4 pt; 5 pt reads better next to the text
                             .frame(width: 44)
                             .padding(.leading, 4)
                     }
