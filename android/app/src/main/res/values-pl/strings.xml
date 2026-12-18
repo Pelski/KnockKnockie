@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Knockie</string>
+
+    <!-- Actions -->
+    <string name="action_let_in">Wpuść</string>
+    <string name="action_refuse">Odrzuć</string>
+    <string name="action_close">Zamknij</string>
+    <string name="action_cancel">Anuluj</string>
+    <string name="action_back">Wstecz</string>
+    <string name="action_try_again">Spróbuj ponownie</string>
+    <string name="action_pair">Sparuj</string>
+    <string name="action_unpair">Rozparuj</string>
+    <string name="action_add_server">Dodaj serwer</string>
+    <string name="action_allow_camera">Zezwól na aparat</string>
+    <string name="action_open_settings">Ustawienia</string>
+    <string name="action_forget_here">Usuń tylko z tego telefonu</string>
+    <string name="action_end_all">Zakończ wszystkie</string>
+    <string name="action_end_session">Zakończ sesję</string>
+
+    <!-- State screen -->
+    <string name="loading">Wczytuję</string>
+    <string name="read_failed">Nie udało się odczytać wejść</string>
+    <string name="knock_expired">Wygasło</string>
+    <string name="unknown_browser">Nieznana przeglądarka</string>
+    <string name="code_description">Kod %1$s</string>
+    <string name="app_id_line">Identyfikator aplikacji: %1$s</string>
+    <string name="let_in_title">Wpuścić %1$s</string>
+    <string name="let_in_scope_title">Co obejmuje</string>
+    <string name="let_in_duration_title">Na jak długo</string>
+    <string name="scope_only_app">Tylko %1$s</string>
+    <string name="scope_everything">Wszystko</string>
+    <string name="scope_app_hint">Tylko %1$s. Pozostałe aplikacje za tą bramką nadal zapytają.</string>
+    <string name="scope_everything_hint">Każda aplikacja za tą bramką, nie tylko ta.</string>
+    <string name="presence_scope_app">Tylko %1$s</string>
+    <string name="presence_scope_all">Wszystko za tą bramką. To żądanie: %1$s</string>
+    <string name="let_in_description">Wpuść, wybierz zakres i czas</string>
+    <string name="let_in_section">Wpuszczeni</string>
+    <string name="recent_attempts">Ostatnie próby</string>
+    <string name="session_description">Sesja %1$s</string>
+    <string name="servers_menu">Serwery</string>
+    <string name="notice_offline">Serwer nie odpowiada. Decyzje poczekają.</string>
+    <string name="notice_cannot_approve">Ten telefon nie może nikogo wpuszczać.</string>
+    <string name="end_all_title">Zakończyć wszystkie sesje?</string>
+    <string name="end_all_message">Każda przeglądarka znów zobaczy bramkę.</string>
+    <string name="day_today">Dzisiaj</string>
+    <string name="day_yesterday">Wczoraj</string>
+    <string name="entry_count">×%1$d</string>
+
+    <string name="duration_15_minutes">15 minut</string>
+    <string name="duration_1_hour">1 godzina</string>
+    <string name="duration_3_hours">3 godziny</string>
+    <string name="duration_8_hours">8 godzin</string>
+    <string name="duration_24_hours">24 godziny</string>
+    <string name="duration_3_days">3 dni</string>
+    <string name="duration_7_days">7 dni</string>
+    <string name="duration_14_days">14 dni</string>
+    <string name="duration_30_days">30 dni</string>
+
+    <string name="remaining_ending">kończy się</string>
+    <string name="remaining_minutes">jeszcze %1$d min</string>
+    <string name="remaining_hours">jeszcze %1$d godz.</string>
+    <plurals name="remaining_days">
+        <item quantity="one">jeszcze %1$d dzień</item>
+        <item quantity="few">jeszcze %1$d dni</item>
+        <item quantity="many">jeszcze %1$d dni</item>
+        <item quantity="other">jeszcze %1$d dnia</item>
+    </plurals>
+
+
+    <!-- Why something did not go through -->
+    <string name="failure_already_decided">Ktoś już zdecydował</string>
+    <string name="failure_expired">Prośba wygasła</string>
+    <string name="failure_unknown_request">Nie ma już tej prośby</string>
+    <string name="failure_not_approver">Ten telefon nie może decydować</string>
+    <string name="failure_bad_signature">Serwer nie uznał podpisu tego telefonu</string>
+    <string name="failure_unpaired">Serwer już nie zna tego telefonu</string>
+    <string name="failure_offline">Serwer nie odpowiada</string>
+    <string name="failure_no_key">Nie udało się podpisać decyzji</string>
+    <string name="failure_no_screen_lock">Ustaw blokadę ekranu, żeby móc wpuszczać</string>
+    <string name="failure_needs_app">Otwórz aplikację, żeby zdecydować</string>
+    <string name="failure_storage_error">Serwer nie mógł tego zapisać. Spróbuj ponownie.</string>
+    <string name="failure_unknown">Coś poszło nie tak</string>
+
+    <!-- Device screen -->
+    <string name="device_title">Ten telefon</string>
+    <string name="device_fingerprint">Odcisk klucza</string>
+    <string name="device_fingerprint_hint">Serwer pokazuje ten sam odcisk przy tym telefonie.</string>
+    <string name="device_key_storage">Miejsce klucza</string>
+    <string name="device_key_strongbox">Osobny układ bezpieczeństwa (StrongBox)</string>
+    <string name="device_key_hardware">Zabezpieczony sprzęt</string>
+    <string name="device_key_software">Tylko oprogramowanie</string>
+    <string name="device_key_unknown">Telefon tego nie podaje</string>
+    <string name="device_key_missing">Klucza już nie ma</string>
+    <string name="device_key_hint">Klucz prywatny nie może opuścić tego telefonu.</string>
+    <string name="device_server">Serwer</string>
+    <string name="device_name">Nazwa urządzenia</string>
+    <string name="device_may_approve">Może wpuszczać</string>
+    <string name="device_may_approve_yes">Tak</string>
+    <string name="device_may_approve_no">Nie</string>
+    <string name="device_may_approve_no_hint">Serwer pozwala temu telefonowi tylko oglądać pukania.</string>
+    <string name="device_notifications">Powiadomienia</string>
+    <string name="device_push_on">Włączone</string>
+    <string name="device_push_blocked">Wyłączone w ustawieniach telefonu</string>
+    <string name="device_push_absent">Nie ma ich w tej wersji</string>
+    <string name="device_push_hint">Pukania przychodzą jako powiadomienia z przyciskami Wpuść i Odrzuć.</string>
+    <string name="device_push_absent_hint">Pukania widać, gdy aplikacja jest otwarta.</string>
+    <string name="unpair_title">Rozparować z %1$s?</string>
+    <string name="unpair_message">Serwer zapomni ten telefon, a klucz zostanie usunięty. Aby sparować ponownie, potrzebny będzie nowy kod.</string>
+    <string name="unpair_failure_unreachable">Nie udało się połączyć z serwerem, więc nadal zna ten telefon.</string>
+    <string name="unpair_failure_unknown">Serwer nie przyjął prośby.</string>
+    <string name="key_missing_title">Klucza tego serwera już nie ma</string>
+    <string name="key_missing_message">Nie da się go odtworzyć. Usuń serwer z tego telefonu i sparuj go ponownie.</string>
+
+    <!-- Pairing -->
+    <string name="pair_address">Adres serwera</string>
+    <string name="pair_code">Kod parowania</string>
+    <string name="pair_device_name">Nazwa tego telefonu</string>
+    <string name="pair_confirm_title">Sparować z %1$s?</string>
+    <string name="pair_confirm_message">Ten telefon dostaje własny klucz i może wpuszczać przeglądarki na Twoje strony. Paruj tylko z serwerem, który prowadzisz.</string>
+    <string name="scan_camera_needed">Do skanowania kodu QR potrzebny jest aparat.</string>
+    <string name="scan_hint">Pokaż kod QR aparatowi.</string>
+    <string name="pair_failure_address">To nie jest adres serwera.</string>
+    <string name="pair_failure_insecure">Adres musi zaczynać się od https://.</string>
+    <string name="pair_failure_origin">Podaj sam adres serwera, na przykład knock.example.com.</string>
+    <string name="pair_failure_code">Kod jest błędny albo wygasł. Wydrukuj nowy.</string>
+    <string name="pair_failure_attempts">Zbyt wiele prób. Spróbuj później.</string>
+    <string name="pair_failure_already_paired">Ten telefon jest już sparowany z tym serwerem.</string>
+    <string name="pair_failure_too_many_devices">Ten serwer osiągnął limit sparowanych urządzeń.</string>
+    <string name="pair_failure_key_mismatch">Serwer zapisał inny klucz niż ten, który utworzył telefon. Nie używaj tego serwera.</string>
+    <string name="pair_failure_unreachable">Nie udało się połączyć z serwerem.</string>
+    <string name="pair_failure_server">Serwer ma problem. Spróbuj ponownie.</string>
+    <string name="pair_failure_key">Telefon nie mógł utworzyć klucza.</string>
+    <string name="pair_failure_unknown">Parowanie się nie udało.</string>
+
+    <!-- Presence -->
+    <string name="presence_title">Wpuścić %1$s?</string>
+    <string name="presence_code">Kod %1$s</string>
+
+    <!-- Notifications -->
+    <string name="channel_knock">Pukania</string>
+    <string name="channel_knock_description">Ktoś czeka, żeby go wpuścić</string>
+    <string name="channel_sending">Wysyłanie decyzji</string>
+    <string name="notification_title">Ktoś puka: %1$s</string>
+    <string name="notification_code">Kod %1$s</string>
+    <string name="notification_letting_in">Wpuszczam…</string>
+    <string name="notification_refusing">Odrzucam…</string>
+    <string name="notification_not_let_in">Nie udało się wpuścić</string>
+    <string name="notification_not_refused">Nie udało się odrzucić</string>
+    <string name="notification_sending">Wysyłam decyzję</string>
+    <!-- Attempts and details -->
+    <string name="outcome_let_in">Wpuszczony</string>
+    <string name="outcome_denied">Odrzucony</string>
+    <string name="outcome_expired">Zrezygnował</string>
+    <string name="outcome_withdrawn">Cofnięty</string>
+    <string name="outcome_refused">Zawrócony</string>
+    <string name="outcome_blocked">Zablokowany</string>
+    <string name="filter_let_in">Wpuszczeni</string>
+    <string name="filter_refused">Odrzuceni</string>
+    <string name="filter_all">Wszyscy</string>
+    <string name="attempts_search">Szukaj hosta, adresu, aplikacji</string>
+    <string name="attempts_none">Jeszcze nic</string>
+    <string name="attempts_none_hint">Tu pojawi się każdy, kto zapuka do Twoich stron albo zostanie zawrócony.</string>
+    <string name="attempts_none_here">Nic tu nie ma</string>
+    <string name="attempts_none_here_hint">Żadna próba nie pasuje do tego filtra.</string>
+    <string name="attempts_show_all">Pokaż wszystkie</string>
+    <string name="detail_knock">Pukanie</string>
+    <string name="detail_session">Wpuszczona przeglądarka</string>
+    <string name="detail_attempt">Próba</string>
+    <string name="detail_gone">Tego już nie ma</string>
+    <string name="detail_gone_hint">Ktoś zdecydował, zostało zakończone albo wygasło.</string>
+    <string name="session_grants_title">Wpuszczona na</string>
+    <string name="session_summary">%1$s · %2$s</string>
+    <string name="grant_approved_by">Wpuścił(a): %1$s</string>
+    <string name="grant_until">Kończy się %1$s · %2$s</string>
+    <string name="let_in_before">Wpuszczony wcześniej</string>
+    <string name="nobody_knocking">Nikt nie puka</string>
+    <string name="nobody_knocking_hint">Cisza pod drzwiami. Gdy ktoś zapuka do jednej z Twoich stron, zobaczysz to tutaj, a telefon da Ci znać.</string>
+    <string name="last_knock_today">Ostatnie pukanie dziś o %1$s</string>
+    <string name="last_knock_yesterday">Ostatnie pukanie wczoraj o %1$s</string>
+    <string name="last_knock_on">Ostatnie pukanie: %1$s, %2$s</string>
+    <plurals name="browsers_in">
+        <item quantity="one">%1$d przeglądarka jest w środku</item>
+        <item quantity="few">%1$d przeglądarki są w środku</item>
+        <item quantity="many">%1$d przeglądarek jest w środku</item>
+        <item quantity="other">%1$d przeglądarki są w środku</item>
+    </plurals>
+    <string name="nobody_in">Nikt nie jest teraz wpuszczony.</string>
+    <string name="yes">Tak</string>
+    <string name="no">Nie</string>
+    <string name="scope_only_one_app">Tylko ta aplikacja</string>
+    <string name="copied">Skopiowano</string>
+    <string name="action_details">Szczegóły</string>
+    <string name="action_end">Zakończ</string>
+    <string name="action_clear">Wyczyść</string>
+    <string name="action_done">Gotowe</string>
+    <string name="action_change">Zmień</string>
+    <string name="action_allow_notifications">Włącz powiadomienia</string>
+    <string name="action_app_settings">Ustawienia aplikacji</string>
+    <string name="device_language">Język</string>
+    <string name="device_language_value">Wybierany w ustawieniach systemu</string>
+    <string name="field_code">Kod</string>
+    <string name="field_application">Aplikacja</string>
+    <string name="field_application_id">Identyfikator aplikacji</string>
+    <string name="field_host">Host</string>
+    <string name="field_path">Ścieżka</string>
+    <string name="field_address">Adres</string>
+    <string name="field_last_address">Ostatni adres</string>
+    <string name="field_country">Kraj</string>
+    <string name="field_client">Przeglądarka i system</string>
+    <string name="field_user_agent">Identyfikator przeglądarki</string>
+    <string name="field_attempts">Z tego adresu</string>
+    <string name="field_let_in_before">Wpuszczony wcześniej</string>
+    <string name="field_outcome">Wynik</string>
+    <string name="field_scope">Obejmuje</string>
+    <string name="field_duration">Wpuszczony na</string>
+    <string name="field_decided_by">Zdecydował(a)</string>
+    <string name="field_approved_by">Wpuścił(a)</string>
+    <string name="field_when">Kiedy</string>
+    <string name="field_created">Od</string>
+    <string name="field_expires">Do</string>
+    <string name="field_decided_at">Decyzja</string>
+    <string name="field_last_seen">Ostatnio widziana</string>
+    <string name="field_last_request">Ostatnie żądanie</string>
+    <string name="field_requests">Przepuszczone żądania</string>
+    <string name="field_count">Razy</string>
+    <string name="field_id">Identyfikator</string>
+    <plurals name="attempts_today">
+        <item quantity="one">%1$d próba z tego adresu w ciągu doby</item>
+        <item quantity="few">%1$d próby z tego adresu w ciągu doby</item>
+        <item quantity="many">%1$d prób z tego adresu w ciągu doby</item>
+        <item quantity="other">%1$d próby z tego adresu w ciągu doby</item>
+    </plurals>
+    <plurals name="span_days">
+        <item quantity="one">%1$d dzień</item>
+        <item quantity="few">%1$d dni</item>
+        <item quantity="many">%1$d dni</item>
+        <item quantity="other">%1$d dnia</item>
+    </plurals>
+    <plurals name="span_hours">
+        <item quantity="one">%1$d godzina</item>
+        <item quantity="few">%1$d godziny</item>
+        <item quantity="many">%1$d godzin</item>
+        <item quantity="other">%1$d godziny</item>
+    </plurals>
+    <plurals name="span_minutes">
+        <item quantity="one">%1$d minuta</item>
+        <item quantity="few">%1$d minuty</item>
+        <item quantity="many">%1$d minut</item>
+        <item quantity="other">%1$d minuty</item>
+    </plurals>
+
+    <!-- Introduction and pairing -->
+    <string name="onb_skip">Pomiń</string>
+    <string name="onb_next">Dalej</string>
+    <string name="onb_start">Zaczynamy</string>
+    <string name="onb_1_title">Ty decydujesz, kto wchodzi</string>
+    <string name="onb_1_body">KnockKnockie trzyma obcych z dala od Twoich stron. Gdy ktoś zapuka, tutaj decydujesz, czy go wpuścić.</string>
+    <string name="onb_2_title">Jak to działa</string>
+    <string name="onb_2_body">Ktoś puka do jednej z Twoich stron, telefon daje Ci znać, a Ty wpuszczasz go albo odsyłasz.</string>
+    <string name="onb_3_title">Wiedz, kiedy ktoś puka</string>
+    <string name="onb_3_body">Zezwól na powiadomienia, a pukanie dotrze do Ciebie od razu, z przyciskami Wpuść i Odrzuć.</string>
+    <string name="onb_3_no_push">Ta wersja pokazuje pukania, gdy aplikacja jest otwarta.</string>
+    <string name="onb_3_on">Powiadomienia są włączone.</string>
+    <string name="onb_4_title">Decydujesz tylko Ty</string>
+    <string name="onb_4_body">Zanim kogokolwiek wpuścisz, Knockie poprosi o twarz, odcisk palca albo blokadę ekranu. Nikt inny nie zatwierdzi za Ciebie.</string>
+    <string name="scan_camera_denied">Dostęp do aparatu jest wyłączony. Zezwól na niego w ustawieniach aplikacji, żeby skanować, albo wróć i wpisz kod.</string>
+    <string name="pair_failure_code_hint">W konsoli otwórz Urządzenia, potem Sparuj telefon, żeby utworzyć nowy kod.</string>
+    <string name="paired_title">Sparowano z %1$s</string>
+    <string name="paired_compare">Porównaj to z odciskiem, który konsola pokazuje dla tego telefonu w Urządzeniach. Jeśli się różnią, rozparuj i zacznij od nowa.</string>
+    <string name="how_knock">Ktoś puka</string>
+    <string name="how_phone">Twój telefon</string>
+    <string name="how_answer">Ty odpowiadasz</string>
+    <string name="page_of">Strona %1$d z %2$d</string>
+    <string name="pair_step_title">Sparuj z serwerem</string>
+    <string name="pair_step_body">Na serwerze otwórz konsolę, potem Urządzenia, potem Sparuj telefon. Zeskanuj tu jej kod QR.</string>
+    <string name="action_scan">Zeskanuj kod QR</string>
+    <string name="action_type_code">Wpisz kod</string>
+    <string name="scan_title">Zeskanuj kod QR</string>
+    <string name="manual_title">Wpisz kod</string>
+    <string name="manual_body">Wpisz adres serwera i kod z jego konsoli, z Urządzenia, Sparuj telefon. W polu adresu możesz też wkleić link.</string>
+    <string name="pair_sheet_address">Adres serwera</string>
+    <string name="pair_sheet_insecure_title">Połączenie nie jest szyfrowane</string>
+    <string name="pair_sheet_insecure">Adres nie zaczyna się od https://. Paruj tylko, jeśli wiesz dlaczego.</string>
+    <string name="pair_working">Parowanie…</string>
+    <string name="icon_title">Ikona aplikacji</string>
+    <string name="icon_hint">Automatyczna podąża za telefonem: biała w trybie jasnym, czarna w ciemnym. Launcher może na chwilę się odświeżyć po zmianie.</string>
+    <string name="icon_automatic">Automatyczna</string>
+    <string name="icon_light">Jasna</string>
+    <string name="icon_dark">Ciemna</string>
+    <string name="icon_blue">Niebieska</string>
+    <string name="icon_graphite">Grafitowa</string>
+    <string name="icon_indigo">Indygo</string>
+    <string name="icon_orange">Pomarańczowa</string>
+    <string name="failure_nothing_to_undo">Blokada już wygasła, więc nie ma czego cofać.</string>
+    <string name="field_blocked_until">Zablokowany do</string>
+    <string name="field_undone_at">Odmowa cofnięta</string>
+    <string name="field_undone_by">Cofnął</string>
+    <string name="refused_snackbar">Odrzucono %1$s</string>
+    <string name="action_undo">Cofnij</string>
+    <string name="action_ask_again">Pozwól zapukać ponownie</string>
+    <string name="blocked_section">Odrzuceni, nadal zablokowani</string>
+    <string name="blocked_until">Zablokowany do %1$s</string>
+    <string name="refusal_taken_back">Odmowa cofnięta</string>
+    <string name="refusal_taken_back_by">Odmowa cofnięta przez %1$s</string>
+</resources>

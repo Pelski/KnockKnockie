@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The status-bar glyph: the logo's door, frame and eyes in one colour, the very geometry of logo_mark (the doorway is a
+     hole). The system tints it; the notification's accent colour is notification_accent, the logo's blue. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="1100"
+    android:viewportHeight="1100">
+    <group android:translateX="-76" android:translateY="-67">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M662,185 H923 a62,62 0 0 1 62,62 V958 a62,62 0 0 1 -62,62 H662 a62,62 0 0 1 -62,-62 V247 a62,62 0 0 1 62,-62 Z M655,258 H885 a31,31 0 0 1 31,31 V917 a31,31 0 0 1 -31,31 H655 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M722.5,493 a27.5,27.5 0 0 1 27.5,27.5 v51 a27.5,27.5 0 0 1 -55,0 v-51 a27.5,27.5 0 0 1 27.5,-27.5 Z" />
+        <path android:fillColor="#FFFFFF" android:pathData="M833.5,493 a27.5,27.5 0 0 1 27.5,27.5 v51 a27.5,27.5 0 0 1 -55,0 v-51 a27.5,27.5 0 0 1 27.5,-27.5 Z" />
+        <path
+            android:fillColor="#FFFFFF"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="92"
+            android:strokeLineJoin="round"
+            android:pathData="M315,262 L610,146 V1094 L315,978 Z" />
+    </group>
+</vector>

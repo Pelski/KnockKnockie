@@ -1,0 +1,9 @@
+# The e2e walk behind Traefik v3, plain HTTP on 127.0.0.1:18080. The real example is deploy/traefik/.
+entryPoints:
+  web:
+    address: "127.0.0.1:18080"
+providers:
+  file:
+    filename: "TRAEFIK_DYNAMIC"
+log:
+  level: INFO

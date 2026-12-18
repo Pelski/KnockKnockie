@@ -1,0 +1,5 @@
+e2e/proxies
+*.md
+.git
+bin
+coverage.out

@@ -1,0 +1,77 @@
+# The e2e walk behind Caddy, plain HTTP on 127.0.0.1:18080. The real example (https, docker compose) is
+# deploy/caddy/Caddyfile; only the addresses and the missing TLS differ.
+{
+	admin off
+	auto_https off
+}
+
+:18080 {
+	# the app API, as a public host of its own
+	@api host knock.example.test
+	handle @api {
+		reverse_proxy 127.0.0.1:18082 {
+			flush_interval -1 # server-sent events must not be buffered
+		}
+	}
+
+	# the web UI, as a host of its own, behind the gate like everything else. The real example publishes it over https;
+	# here TLS is not terminated, so the proxy says it is (the console refuses to sign in over plain http otherwise).
+	@console host console.example.test
+	handle @console {
+		forward_auth 127.0.0.1:18081 {
+			uri /verify
+			header_up X-KK-Proxy-Secret e2e-proxy-secret-0123456789abcdef-0123
+			header_up -X-KK-Method
+			header_up -X-KK-Host
+			header_up -X-KK-Uri
+			header_up -X-KK-Ip
+			header_up -X-KK-Country
+			header_up -X-Original-URL
+			header_up -X-Original-Method
+		}
+		reverse_proxy 127.0.0.1:18084 {
+			header_up X-KK-Proxy-Secret e2e-proxy-secret-0123456789abcdef-0123
+			header_up X-Forwarded-Proto https
+			header_up -X-KK-Pass
+			flush_interval -1
+		}
+	}
+
+	# a second protected site, whose upstream routes by the raw path prefix (it never cleans the path first)
+	@raw host raw.example.test
+	handle @raw {
+		forward_auth 127.0.0.1:18081 {
+			uri /verify
+			header_up X-KK-Proxy-Secret e2e-proxy-secret-0123456789abcdef-0123
+			header_up -X-KK-Method
+			header_up -X-KK-Host
+			header_up -X-KK-Uri
+			header_up -X-KK-Ip
+			header_up -X-KK-Country
+			header_up -X-Original-URL
+			header_up -X-Original-Method
+		}
+		reverse_proxy 127.0.0.1:18086 {
+			header_up -X-KK-Pass
+		}
+	}
+
+	# everything else is gated
+	handle {
+		forward_auth 127.0.0.1:18081 {
+			uri /verify
+			header_up X-KK-Proxy-Secret e2e-proxy-secret-0123456789abcdef-0123
+			# the other ways of describing a request, which Caddy does not set: a visitor must not be able to send them
+			header_up -X-KK-Method
+			header_up -X-KK-Host
+			header_up -X-KK-Uri
+			header_up -X-KK-Ip
+			header_up -X-KK-Country
+			header_up -X-Original-URL
+			header_up -X-Original-Method
+		}
+		reverse_proxy 127.0.0.1:18083 {
+			header_up -X-KK-Pass # the signed pass is for the gate, not for the app
+		}
+	}
+}

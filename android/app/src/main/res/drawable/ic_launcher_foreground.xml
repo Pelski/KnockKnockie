@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark inside the adaptive icon's safe zone (66 dp of the 108 dp canvas): 73.5 dp for the 1254 unit artwork. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="73.5dp"
+        android:height="73.5dp"
+        android:drawable="@drawable/logo_mark"
+        android:gravity="center" />
+</layer-list>

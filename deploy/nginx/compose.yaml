@@ -1,0 +1,87 @@
+# KnockKnockie behind nginx (auth_request). Quick start:
+#
+#   cp ../env.example .env     # then fill in KK_PROXY_SECRET (openssl rand -hex 32) and the domain
+#   mkdir certs                # put fullchain.pem and privkey.pem for app.*, knock.* and console.* in it (certbot, your CA, ...)
+#   docker compose up -d
+#   docker compose exec knockknockie /knockknockie pair
+#   docker compose logs knockknockie   # prints a one-time link (https://console.<domain>/setup#...): open it to make the first admin key
+#   (or: docker compose exec knockknockie /knockknockie keys create --name console --scope admin)
+#
+# The web UI is https://console.<domain>, behind the gate (the certificate must cover console.* too).
+# nginx cannot hand the auth response to the visitor, so a refusal is routed to the gate's /page handler (see
+# templates/gate.conf.template and snippets/gate-headers.conf).
+# Networks: "gate" joins nginx and the gate; "apps" joins nginx and the protected apps. An app cannot reach the gate.
+
+services:
+  knockknockie:
+    image: ${KK_IMAGE:-ghcr.io/pelski/knockknockie:latest}
+    restart: unless-stopped
+    environment:
+      KNOCKKNOCKIE_COOKIE_DOMAIN: ${KK_COOKIE_DOMAIN:?set it in .env}
+      KNOCKKNOCKIE_PUBLIC_URL: ${KK_PUBLIC_URL:?set it in .env}
+      # The web UI; the one-time setup link is built from it.
+      KNOCKKNOCKIE_CONSOLE_URL: https://console.${KK_COOKIE_DOMAIN}
+      KNOCKKNOCKIE_PROXY_SECRET: ${KK_PROXY_SECRET:?set it in .env}
+      # nginx sets X-Forwarded-For to $remote_addr itself (a single address): the API and the gate both read it.
+      KNOCKKNOCKIE_API_CLIENT_IP_HEADER: X-Forwarded-For
+      # Push (optional); empty values mean "off". With secret files instead: KNOCKKNOCKIE_APNS_KEY_FILE=/run/secrets/apns_key
+      KNOCKKNOCKIE_APNS_KEY: ${KK_APNS_KEY:-}
+      KNOCKKNOCKIE_APNS_KEY_ID: ${KK_APNS_KEY_ID:-}
+      KNOCKKNOCKIE_APNS_TEAM_ID: ${KK_APNS_TEAM_ID:-}
+      KNOCKKNOCKIE_APNS_BUNDLE_ID: ${KK_APNS_BUNDLE_ID:-}
+      KNOCKKNOCKIE_FCM_SERVICE_ACCOUNT: ${KK_FCM_SERVICE_ACCOUNT:-}
+    # secrets: [apns_key, fcm_service_account]
+    volumes:
+      - kk-data:/data # devices, sessions, history, the admin socket
+    # Only the proxy shares a network with the gate: a compromised app cannot reach the gate or the API.
+    networks: [gate]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No ports: only the proxy talks to the gate (8080), the API (8081) and the web UI (8082), over the private "gate" network.
+
+
+  nginx:
+    image: nginx:1.31@sha256:de707b1306d43065f013aa76e07e2730dc380dd813e45cfd4d36a3cd54fc195d
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      KK_PROXY_SECRET: ${KK_PROXY_SECRET}
+      KK_COOKIE_DOMAIN: ${KK_COOKIE_DOMAIN}
+      # Only variables starting with KK_ are substituted in the templates; nginx's own $variables are left alone.
+      NGINX_ENVSUBST_FILTER: ^KK_
+    volumes:
+      - ./templates:/etc/nginx/templates:ro
+      - ./snippets:/etc/nginx/snippets:ro
+      - ./certs:/etc/nginx/certs:ro
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID, NET_BIND_SERVICE] # the image starts as root and drops to the nginx user
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      knockknockie:
+        condition: service_healthy
+    networks: [gate, apps]
+
+  # The protected app: replace it with yours (it is only on the "apps" network: only nginx reaches it).
+  whoami:
+    image: traefik/whoami:v1.11.0@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [apps]
+
+networks:
+  gate:
+  apps:
+
+# Push keys kept out of the environment (`docker inspect` shows environment variables, not secrets): put the files in
+# ./secrets, uncomment this block and the two `secrets:` lines of the knockknockie service, and delete the matching
+# KNOCKKNOCKIE_APNS_KEY / KNOCKKNOCKIE_FCM_SERVICE_ACCOUNT lines there.
+# secrets:
+#   apns_key: { file: ./secrets/AuthKey.p8 }
+#   fcm_service_account: { file: ./secrets/service-account.json }
+
+volumes:
+  kk-data:

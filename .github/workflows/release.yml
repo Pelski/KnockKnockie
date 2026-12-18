@@ -1,0 +1,194 @@
+# A release from a calendar tag such as v2026.12.0 or v2026.12.0-rc.1:
+#   - the changelog section of that version becomes the release notes (the job fails if there is none);
+#   - server binaries for linux and darwin on amd64 and arm64, as .tar.gz archives, with SHA256SUMS;
+#   - an UNSIGNED iOS archive (.xcarchive.zip) and an UNSIGNED Android APK, built under the default application ids and
+#     without push (see docs/apps.md to build and sign your own);
+#   - a GitHub release with all of that.
+# The container image of the same tag is built and pushed by image.yml, which also runs on the tag.
+# The server gets the tag, Android drops the v, iOS also drops the suffix. Both apps use the run number as build number.
+#
+# On Gitea Actions: the macOS job needs a runner labelled macos-26, and softprops/action-gh-release talks to the Gitea API
+# (set GITHUB_SERVER_URL as the runner does). Artifact actions at v4 or newer are not supported by Gitea's act runner at the time
+# of writing; if upload fails there, pin actions/upload-artifact and download-artifact to v3.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+jobs:
+  notes:
+    name: release notes from the changelog
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag and extract the notes
+        run: |
+          set -euo pipefail
+          bash .github/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: notes.md
+
+  verify:
+    name: server tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          cache-dependency-path: server/go.mod
+      - run: make -C server race
+
+  binaries:
+    name: binary ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: [notes, verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        include:
+          - {goos: linux, goarch: amd64}
+          - {goos: linux, goarch: arm64}
+          - {goos: darwin, goarch: amd64}
+          - {goos: darwin, goarch: arm64}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Go 1.23 or newer: older toolchains write macOS binaries that current macOS refuses to start.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          cache-dependency-path: server/go.mod
+      - name: Build and pack
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          name="knockknockie_${GITHUB_REF_NAME}_${GOOS}_${GOARCH}"
+          mkdir -p "dist/${name}"
+          (cd server && go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_REF_NAME}" -o "../dist/${name}/knockknockie" .)
+          cp LICENSE.md COMMERCIAL.md "dist/${name}/"
+          tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+          rm -rf "dist/${name}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-bin-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*.tar.gz
+
+  ios:
+    name: iOS archive (unsigned)
+    needs: [notes]
+    # Xcode 26 or newer (see ci.yml).
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Archive without signing
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          brew install xcodegen
+          xcodegen generate
+          core="${GITHUB_REF_NAME#v}"
+          core="${core%%-*}"
+          xcodebuild archive -project Knockie.xcodeproj -scheme Knockie -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath build/Knockie.xcarchive \
+            CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$core" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER"
+          mkdir -p ../dist
+          ditto -c -k --sequesterRsrc --keepParent build/Knockie.xcarchive "../dist/Knockie_${GITHUB_REF_NAME}_unsigned.xcarchive.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-ios
+          path: dist/*.zip
+
+  android:
+    name: Android APK (unsigned)
+    needs: [notes]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The checked-in gradle-wrapper.jar must be one Gradle published.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Accept the Android SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Build the release APK
+        working-directory: android
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          ./gradlew assembleRelease -Pknockie.versionName="$version" -Pknockie.versionCode="$GITHUB_RUN_NUMBER"
+          mkdir -p ../dist
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "../dist/Knockie_${GITHUB_REF_NAME}_unsigned.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-android
+          path: dist/*.apk
+
+  release:
+    name: publish the release
+    needs: [notes, binaries, ios, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      REGISTRY: ${{ vars.IMAGE_REGISTRY || 'ghcr.io' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+      - name: Checksums and the final notes
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -- * | sort -k2 > SHA256SUMS && cat SHA256SUMS)
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          {
+            echo
+            echo "## Downloads"
+            echo
+            echo "- Server binaries (linux, darwin; amd64, arm64) as \`.tar.gz\`, checked by \`SHA256SUMS\`."
+            echo "- Container image: \`${REGISTRY}/${owner}/knockknockie:${GITHUB_REF_NAME#v}\` (built by the Image workflow for this tag)."
+            echo "- \`Knockie_*_unsigned.xcarchive.zip\` and \`Knockie_*_unsigned.apk\` are **not signed** and carry the default application id and no push:"
+            echo "  build and sign your own as described in \`docs/apps.md\`."
+          } >> notes.md
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          body_path: notes.md
+          files: dist/*
+          fail_on_unmatched_files: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

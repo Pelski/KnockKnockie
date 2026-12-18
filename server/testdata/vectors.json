@@ -1,0 +1,272 @@
+{
+  "cases": [
+    {
+      "name": "api_get",
+      "kind": "api",
+      "parts": {
+        "body": "",
+        "keyId": "010687e01558dc21",
+        "method": "GET",
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "path": "/v1/state",
+        "timestamp": 1765740000
+      },
+      "message": "kk-api-v1\n010687e01558dc21\n1765740000\nAAECAwQFBgcICQoLDA0ODw\nGET\n/v1/state\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "sUz17a6l0BwX_AvNZXdytd4IIgjR4VHAUj3Lu2nGAaRdSxqIU99ECeZkthLm-PHbNIpCbaxYlRW4lXFVy1Jj4Q",
+      "header": "v1.010687e01558dc21.1765740000.AAECAwQFBgcICQoLDA0ODw.sUz17a6l0BwX_AvNZXdytd4IIgjR4VHAUj3Lu2nGAaRdSxqIU99ECeZkthLm-PHbNIpCbaxYlRW4lXFVy1Jj4Q"
+    },
+    {
+      "name": "api_post",
+      "kind": "api",
+      "parts": {
+        "body": "{\"requestId\":\"0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\",\"decision\":\"approve\",\"ttlSeconds\":3600,\"signature\":\"x\"}",
+        "keyId": "010687e01558dc21",
+        "method": "POST",
+        "nonce": "AAECAwQFBgcICQoLDA0ODw",
+        "path": "/v1/decisions?x=1",
+        "timestamp": 1765740000
+      },
+      "message": "kk-api-v1\n010687e01558dc21\n1765740000\nAAECAwQFBgcICQoLDA0ODw\nPOST\n/v1/decisions?x=1\nedfd8600ec06d3d846603f412788311b8c80c042a86b452bf7a46446f9bdb6ac",
+      "signature": "ZcUzZJnfmJ1SBHEWDJwwxxmUDMITagfPelSzsPAWugE02XKzuyrz9Cird9nwaYimtS2d5SD_Ndj9dPTTfHg3lA",
+      "header": "v1.010687e01558dc21.1765740000.AAECAwQFBgcICQoLDA0ODw.ZcUzZJnfmJ1SBHEWDJwwxxmUDMITagfPelSzsPAWugE02XKzuyrz9Cird9nwaYimtS2d5SD_Ndj9dPTTfHg3lA"
+    },
+    {
+      "name": "pair",
+      "kind": "pair",
+      "parts": {
+        "keyId": "010687e01558dc21",
+        "token": "7WQ3H6N2K9XTA4B8VYZ0C1DFGM"
+      },
+      "message": "kk-pair-v1\n010687e01558dc21\n7WQ3H6N2K9XTA4B8VYZ0C1DFGM",
+      "signature": "23IrQr1S_r_8PdWlYUoi94lAJezYLoTvbkUtXJ5WFo1fKNxzCqpu96dhQJ8m2SHX5QkZg398OV-0SjDw2PjM-g"
+    },
+    {
+      "name": "approve_app",
+      "kind": "decision",
+      "parts": {
+        "appId": "stats.example.com",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "47",
+        "decision": "approve",
+        "host": "stats.example.com",
+        "ip": "198.51.100.7",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "app",
+        "ttlSeconds": 28800
+      },
+      "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n28800\napp\nstats.example.com\nstats.example.com\n198.51.100.7\n47",
+      "signature": "wp7OMZrfZayzb4ZbvlCrkmC1-OwZRchC4wzU9mkdTqkViF9KySaQ-xTfJVXZgLVlUCDFJRbXiSuaiC8c3aQ-tw"
+    },
+    {
+      "name": "approve_all",
+      "kind": "decision",
+      "parts": {
+        "appId": "grafana",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "47",
+        "decision": "approve",
+        "host": "stats.example.com",
+        "ip": "198.51.100.7",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "all",
+        "ttlSeconds": 3600
+      },
+      "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\nall\ngrafana\nstats.example.com\n198.51.100.7\n47",
+      "signature": "cvybH8_y3SLDYI_rQXDG5cl7LREf5vij0LukfP8YmXQU9UfTbn3Avi-pKYQj6j-xdB26eDR8l4dP0okC21KacA"
+    },
+    {
+      "name": "approve_named_app",
+      "kind": "decision",
+      "parts": {
+        "appId": "grafana",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "47",
+        "decision": "approve",
+        "host": "stats.example.com",
+        "ip": "198.51.100.7",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "app",
+        "ttlSeconds": 3600
+      },
+      "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\napp\ngrafana\nstats.example.com\n198.51.100.7\n47",
+      "signature": "frQDdVCbg22vIAGmlthEcjz8SZHx3X1qP6YM7sbV3eQWTTMezUKOZ5TC7_jNP9_MG6uwNgwvU6j5F5CbCKreDQ"
+    },
+    {
+      "name": "deny",
+      "kind": "decision",
+      "parts": {
+        "appId": "stats.example.com",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "47",
+        "decision": "deny",
+        "host": "stats.example.com",
+        "ip": "198.51.100.7",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "app",
+        "ttlSeconds": 0
+      },
+      "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\ndeny\n0\napp\nstats.example.com\nstats.example.com\n198.51.100.7\n47",
+      "signature": "5fm9KU07AqgZ1ZWupCneLzrQEzFtM4PiRsS2DespUAsXPmAHCY4K7f4EXf12GJfK2nLhXS85vP_raWDpvwyegg"
+    },
+    {
+      "name": "approve_ipv6",
+      "kind": "decision",
+      "parts": {
+        "appId": "id.example.com",
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "code": "08",
+        "decision": "approve",
+        "host": "id.example.com",
+        "ip": "2001:db8:8012:1010::82",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+        "scope": "app",
+        "ttlSeconds": 3600
+      },
+      "message": "kk-decision-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA\napprove\n3600\napp\nid.example.com\nid.example.com\n2001:db8:8012:1010::82\n08",
+      "signature": "weODu8abNJ9c9KeAtHVPB4FjYlS2LmAPb9gM2XhvxtBd22ROuVfwQB2U75r0ljQTLZ54AD2c3u5CIv-EIVtq2w"
+    },
+    {
+      "name": "end",
+      "kind": "end",
+      "parts": {
+        "challenge": "AQIDBAUGBwgJCgsMDQ4PEA",
+        "sessionId": "7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01"
+      },
+      "message": "kk-end-v1\n7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01\nAQIDBAUGBwgJCgsMDQ4PEA",
+      "signature": "1Is4NhcCF2jN72GZ4oqVuMRRmiPaURCiUWVB0oU_MusJJFHxqMCVHiGYmIqXvskpISbWnciQ2S24-nAZMYgOfw"
+    },
+    {
+      "name": "end_grant",
+      "kind": "end_grant",
+      "parts": {
+        "appId": "grafana",
+        "challenge": "AQIDBAUGBwgJCgsMDQ4PEA",
+        "sessionId": "7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01"
+      },
+      "message": "kk-end-grant-v1\n7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01\nAQIDBAUGBwgJCgsMDQ4PEA\ngrafana",
+      "signature": "UcXl5dVJDffBNmZY-wlo8afYKKuZybQyyexGUaxQj-tk86c2aYxdcnahCyYS6_FoHnqkO5yKhDCp0p-2_XkpMg"
+    },
+    {
+      "name": "end_grant_all",
+      "kind": "end_grant",
+      "parts": {
+        "appId": "*",
+        "challenge": "AQIDBAUGBwgJCgsMDQ4PEA",
+        "sessionId": "7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01"
+      },
+      "message": "kk-end-grant-v1\n7d3c1f52-0f3e-4f0c-8a67-2f1f1c1c9a01\nAQIDBAUGBwgJCgsMDQ4PEA\n*",
+      "signature": "V98qcjJSPbn3eL6jppByWKPs6mxWsWMDTPQUC8_92H8WqXxab19uLoP_lwpC-MkMXBItz8nb1NRfzaTpvXOzdQ"
+    },
+    {
+      "name": "undo",
+      "kind": "undo",
+      "parts": {
+        "challenge": "q83vEjRWeJCrze8SNFZ4kA",
+        "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11"
+      },
+      "message": "kk-undo-v1\n0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11\nq83vEjRWeJCrze8SNFZ4kA",
+      "signature": "KAUhRpr18DQDBInRzlpOA_OsxtJj3EWiGxhVrok0fLAhz2Q0tgqt_XsEU5lo0bSR16mPD_8DZYQJUmRAyTnC5g"
+    },
+    {
+      "name": "end_all",
+      "kind": "end_all",
+      "parts": {
+        "timestamp": 1765740000
+      },
+      "message": "kk-end-all-v1\n1765740000",
+      "signature": "UiASIQajbiJd8NKvK9CMiQMmKwaMDBTCGG255AJ91ystL2q_R9wLeArMHxXUspJaXiK2p86em3x9wijqJ39xhQ"
+    },
+    {
+      "name": "pass",
+      "kind": "pass",
+      "parts": {
+        "host": "api.example.com",
+        "keyId": "010687e01558dc21",
+        "timestamp": 1765740000
+      },
+      "message": "kk-pass-v1\n010687e01558dc21\n1765740000\napi.example.com",
+      "signature": "fBCAAbw6AQNj10Wv5_h71q-VqWu0svn8I1_NjFVWljtTlzr5zWsyLwkpHUaapcSyB_b-6mlsdJeYaxlkMFqw2A",
+      "header": "v1.010687e01558dc21.1765740000.fBCAAbw6AQNj10Wv5_h71q-VqWu0svn8I1_NjFVWljtTlzr5zWsyLwkpHUaapcSyB_b-6mlsdJeYaxlkMFqw2A"
+    }
+  ],
+  "description": "Public test vectors. privateKey is a TEST key (hex scalar) derived from a published phrase; never use it for anything real. publicKey is X9.63 uncompressed, base64url without padding. Signatures are raw r||s, base64url without padding. highS holds the high-s form of the named case's signature; both forms must verify.",
+  "dots": [
+    {
+      "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+      "code": "47",
+      "cells": [
+        [
+          4,
+          6,
+          5,
+          7
+        ],
+        [
+          3,
+          8,
+          1,
+          6,
+          7,
+          4,
+          2
+        ]
+      ]
+    },
+    {
+      "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+      "code": "08",
+      "cells": [
+        [],
+        [
+          3,
+          8,
+          1,
+          6,
+          7,
+          4,
+          2,
+          0
+        ]
+      ]
+    },
+    {
+      "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+      "code": "90",
+      "cells": [
+        [
+          4,
+          6,
+          5,
+          7,
+          8,
+          1,
+          2,
+          3,
+          0
+        ],
+        []
+      ]
+    },
+    {
+      "requestId": "0b0f6c1e-5a55-4c7e-9d0a-3f1f2a6f9b11",
+      "code": "31",
+      "cells": [
+        [
+          4,
+          6,
+          5
+        ],
+        [
+          3
+        ]
+      ]
+    }
+  ],
+  "highS": {
+    "api_get": "tUSetqs-BWER2YbA0LQzGNqcmhgaA88clK4qKaJNF473oKnpox3S3RV0n8YzVlWllIE1MF4mY1yVXvTpWoBf2A",
+    "approve_app": "fXINdCb-xwzT1eI3zONA8ruGgdiboUiQ90XIo9LOmHzHkgKk_XOZ3I7GmRjEpNLFmD6Lnz22ny24J0Ej9Igh4A"
+  },
+  "keyId": "010687e01558dc21",
+  "privateKey": "5b924db34459f14fad077283af365c3f422250ae8130f55b93752601917c8114",
+  "publicKey": "BJRoYFOXaoLUmY5MwxpQGm8ZwVNHY32j9pAbnbGdLpOQ2O5GnSS9Zx_H70S_L3W3HC6Tb4gL_T3jNNSPwUZbsYM"
+}

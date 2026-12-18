@@ -1,0 +1,14 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+captures/
+.cxx/
+*.jks
+*.keystore
+keystore.properties
+# Supplied by whoever builds the app, never committed
+google-services.json

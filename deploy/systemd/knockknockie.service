@@ -1,0 +1,60 @@
+# KnockKnockie as a systemd service, for a machine without containers.
+#
+#   install -m 0755 knockknockie /usr/local/bin/knockknockie
+#   systemd-sysusers sysusers.conf                       # creates the knockknockie user
+#   install -d /etc/knockknockie
+#   install -m 0644 config.json /etc/knockknockie/config.json     # listens on 127.0.0.1 only: the proxy runs on this machine
+#   install -m 0640 -g knockknockie proxy_secret /etc/knockknockie/proxy_secret   # openssl rand -hex 32; the proxy needs the same value
+#   install -m 0640 -g knockknockie env /etc/knockknockie/env     # optional: more secrets as KNOCKKNOCKIE_*=... lines
+#   install -m 0644 knockknockie.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now knockknockie
+#
+# The command line tools talk to the running service over a socket in its state directory:
+#   sudo -u knockknockie env KNOCKKNOCKIE_CONFIG=/etc/knockknockie/config.json knockknockie pair
+
+[Unit]
+Description=KnockKnockie approval gate
+Documentation=https://github.com/Pelski/knockknockie
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=knockknockie
+Group=knockknockie
+Environment=KNOCKKNOCKIE_CONFIG=/etc/knockknockie/config.json
+EnvironmentFile=-/etc/knockknockie/env
+ExecStart=/usr/local/bin/knockknockie serve
+Restart=on-failure
+RestartSec=2s
+
+# State: devices, sessions, history and the admin socket. Only the service's user can enter it.
+StateDirectory=knockknockie
+StateDirectoryMode=0700
+UMask=0077
+
+# Hardening: the service needs the network and its state directory, nothing else.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

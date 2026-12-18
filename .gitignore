@@ -1,0 +1,27 @@
+# Operating system and editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Secrets and local settings: never commit these
+.env
+*.p8
+*.pem
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+keystore.properties
+google-services.json
+Signing.local.xcconfig
+# What the deploy examples tell an operator to create next to them
+secrets/
+/deploy/nginx/certs/
+/deploy/systemd/proxy_secret
+/deploy/systemd/env
+
+# Build output
+/server/bin/
+/server/coverage.out
+/dist/

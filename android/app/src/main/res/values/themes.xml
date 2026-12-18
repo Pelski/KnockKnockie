@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The window before Compose draws: the system's own theme, light here and dark in values-night. -->
+    <style name="Theme.Knockie" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- The invisible activity that only hosts the biometric prompt of a notification's "Let in". -->
+    <style name="Theme.Knockie.Prompt" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

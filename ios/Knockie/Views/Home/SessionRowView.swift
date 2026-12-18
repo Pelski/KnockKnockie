@@ -1,0 +1,50 @@
+import KnockieCore
+import SwiftUI
+
+/// One browser that is in: where from, and one line per grant. Tapping opens the details; swiping ends the session.
+struct SessionRowView: View {
+    let session: KnockSession
+    let model: ServerModel
+    let presentations: Presentations
+
+    private var title: String { session.host ?? session.grants.first.map(Format.title(of:)) ?? "" }
+
+    var body: some View {
+        NavigationLink(value: Route.session(session.id)) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(Self.who(session)).font(.footnote).foregroundStyle(.secondary)
+                ForEach(session.grants) { grant in
+                    Label {
+                        Text("\(Format.title(of: grant)) · \(Format.remaining(until: grant.expiresAt))")
+                    } icon: {
+                        Image(systemName: grant.coversEverything ? "square.grid.2x2" : "macwindow")
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            if model.canApprove {
+                Button("End", systemImage: "xmark.circle", role: .destructive) { presentations.confirmingEnd = .session(session) }
+            }
+        }
+        .contextMenu {
+            if model.canApprove {
+                if session.grants.count > 1 {
+                    ForEach(session.grants) { grant in
+                        Button("End \(Format.title(of: grant))", systemImage: "xmark.circle", role: .destructive) { presentations.confirmingEnd = .grant(grant, of: session) }
+                    }
+                }
+                Button("End Session", systemImage: "xmark.circle", role: .destructive) { presentations.confirmingEnd = .session(session) }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    static func who(_ session: KnockSession) -> String {
+        [Format.address(ip: session.lastIP ?? session.ip, country: session.country), Format.client(session.client)].compactMap { $0 }.joined(separator: " · ")
+    }
+}

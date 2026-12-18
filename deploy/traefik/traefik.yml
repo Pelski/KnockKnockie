@@ -1,0 +1,24 @@
+# Static configuration of Traefik for the KnockKnockie example. Set your e-mail for Let's Encrypt.
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+providers:
+  # Routers and middlewares live in files: no Docker socket is mounted into the internet-facing proxy.
+  file:
+    directory: /etc/traefik/dynamic
+certificatesResolvers:
+  le:
+    acme:
+      email: you@example.com
+      storage: /letsencrypt/acme.json
+      httpChallenge:
+        entryPoint: web
+log:
+  level: INFO

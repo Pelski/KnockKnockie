@@ -1,0 +1,39 @@
+{
+  "cookie_domain": "example.com",
+  "public_url": "https://knock.example.com",
+  "console_url": "https://console.example.com",
+  "server_name": "Home",
+  "proxy_secret_file": "/run/secrets/kk_proxy_secret",
+
+  "listen": "127.0.0.1:8080",
+  "api_listen": "127.0.0.1:8081",
+  "admin_listen": "127.0.0.1:8082",
+  "api_client_ip_header": "X-Forwarded-For",
+
+  "client_ip_header": "X-Forwarded-For",
+  "client_ip_hops": 1,
+  "default_action": "challenge",
+  "block_status": 403,
+  "rules": [
+    {"id": "no-admin", "match": ["app.example.com/admin"], "action": "block"},
+    {"id": "home", "name": "My home network", "match": ["*"], "from": ["198.51.100.0/24"], "action": "allow"},
+    {"id": "status", "match": ["status.example.com"], "action": "allow"}
+  ],
+  "apps": [
+    {"id": "grafana", "name": "Grafana", "match": ["app.example.com/grafana"]}
+  ],
+  "outside_domain": "refuse",
+  "refusal_status": 403,
+
+  "pending_ttl": "120s",
+  "min_session": "5m",
+  "max_session": "30d",
+
+  "page_title": "{host}",
+  "page_lang": "en",
+  "page_line_landing": "Press space to wait",
+  "page_lines_waiting": ["Someone has been asked.", "Waiting for an answer.", "Still here."],
+  "page_color_accent": "#e4e4e7",
+  "page_color_background": "#0a0a0b",
+  "page_color_text": "#74747a"
+}

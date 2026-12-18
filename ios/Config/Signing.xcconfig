@@ -1,0 +1,12 @@
+// The one place a builder sets who they are. Override any of these without editing tracked files by creating
+// Config/Signing.local.xcconfig (ignored by git) next to this file, e.g.:
+//
+//   PRODUCT_BUNDLE_IDENTIFIER = com.yourcompany.knockie
+//   DEVELOPMENT_TEAM = ABCDE12345
+//
+// The bundle id must match the one the server's APNs settings name (`apns_bundle_id`), and the team id the one of its APNs key.
+
+PRODUCT_BUNDLE_IDENTIFIER = media.togi.knockknockie
+DEVELOPMENT_TEAM =
+
+#include? "Signing.local.xcconfig"

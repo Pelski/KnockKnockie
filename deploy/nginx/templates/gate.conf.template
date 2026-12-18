@@ -1,0 +1,131 @@
+# Rendered by the nginx image into /etc/nginx/conf.d/gate.conf (KK_* variables are filled in from the environment).
+
+# The shared secret, as a variable the snippet can use.
+map "" $kk_secret {
+	default "${KK_PROXY_SECRET}";
+}
+
+# Redirect plain http to https.
+server {
+	listen 80 default_server;
+	return 301 https://$host$request_uri;
+}
+
+# The app API (Knockie): signed JSON calls and the event stream, no gate in front.
+server {
+	listen 443 ssl;
+	http2 on;
+	server_name knock.${KK_COOKIE_DOMAIN};
+	ssl_certificate /etc/nginx/certs/fullchain.pem;
+	ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+	location / {
+		proxy_pass http://knockknockie:8081;
+		proxy_http_version 1.1;
+		proxy_set_header Connection "";
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-For $remote_addr; # replaces what the client sent
+		proxy_buffering off;                           # server-sent events
+		proxy_read_timeout 1h;
+		client_max_body_size 64k;
+	}
+}
+
+# The web UI, behind the gate like any protected site: a stranger does not even see its sign-in page. It still asks for an
+# API key, and it needs the proxy secret. Same four parts as a protected site below.
+server {
+	listen 443 ssl;
+	http2 on;
+	server_name console.${KK_COOKIE_DOMAIN};
+	ssl_certificate /etc/nginx/certs/fullchain.pem;
+	ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+	location = /_kk_verify {
+		internal;
+		proxy_pass http://knockknockie:8080/verify/status;
+		proxy_pass_request_body off;
+		proxy_set_header Content-Length "";
+		include /etc/nginx/snippets/gate-headers.conf;
+	}
+
+	location @kk_page {
+		rewrite ^ /page break;
+		proxy_pass http://knockknockie:8080;
+		proxy_pass_request_body off;
+		proxy_set_header Content-Length "";
+		include /etc/nginx/snippets/gate-headers.conf;
+	}
+
+	location /_w/ {
+		rewrite ^ /page break;
+		proxy_pass http://knockknockie:8080;
+		proxy_pass_request_body off;
+		proxy_set_header Content-Length "";
+		include /etc/nginx/snippets/gate-headers.conf;
+	}
+
+	location / {
+		auth_request /_kk_verify;
+		error_page 403 = @kk_page;
+		proxy_pass http://knockknockie:8082;
+		proxy_http_version 1.1;
+		proxy_set_header Connection "";
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-For $remote_addr;
+		proxy_set_header X-Forwarded-Proto $scheme;
+		proxy_set_header X-Forwarded-Host $host; # replaces what the visitor sent: the console compares Origin with it
+		proxy_set_header X-KK-Proxy-Secret $kk_secret;
+		proxy_set_header X-KK-Pass ""; # the signed pass is for the gate
+		proxy_buffering off;           # server-sent events
+		proxy_read_timeout 1h;
+		client_max_body_size 1m;       # a settings document can hold a logo
+	}
+}
+
+# A protected site. Copy the server block for every site behind the gate.
+server {
+	listen 443 ssl;
+	http2 on;
+	server_name app.${KK_COOKIE_DOMAIN};
+	ssl_certificate /etc/nginx/certs/fullchain.pem;
+	ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+	# 1. Every request is first checked by the gate. /verify/status makes the gate answer only 200 (let through) or
+	#    403 (refuse), the only answers auth_request understands; nothing is counted or created by this call.
+	location = /_kk_verify {
+		internal;
+		proxy_pass http://knockknockie:8080/verify/status;
+		proxy_pass_request_body off;
+		proxy_set_header Content-Length "";
+		include /etc/nginx/snippets/gate-headers.conf;
+	}
+
+	# 2. A refusal is shown by the gate's /page handler: the page, the redirects and the cookies come from it.
+	location @kk_page {
+		rewrite ^ /page break;
+		proxy_pass http://knockknockie:8080;
+		proxy_pass_request_body off;
+		proxy_set_header Content-Length "";
+		include /etc/nginx/snippets/gate-headers.conf;
+	}
+
+	# 3. The reserved prefix (the press of the landing page) goes to the same handler. Keep it equal to the gate's
+	#    reserved_prefix (default /_w/).
+	location /_w/ {
+		rewrite ^ /page break;
+		proxy_pass http://knockknockie:8080;
+		proxy_pass_request_body off;
+		proxy_set_header Content-Length "";
+		include /etc/nginx/snippets/gate-headers.conf;
+	}
+
+	# 4. The protected app.
+	location / {
+		auth_request /_kk_verify;
+		error_page 403 = @kk_page;
+		proxy_pass http://whoami:80;
+		proxy_set_header Host $host;
+		proxy_set_header X-Forwarded-For $remote_addr;
+		proxy_set_header X-KK-Pass ""; # the signed pass is for the gate, not for the app
+	}
+}

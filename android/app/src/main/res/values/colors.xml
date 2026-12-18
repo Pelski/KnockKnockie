@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The launcher icon's background: white in light, black in dark. The mark itself is the same blue in both. -->
+    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- The backgrounds of the icon variants the person can choose in the device screen. -->
+    <color name="ic_bg_light">#FFFFFF</color>
+    <color name="ic_bg_dark">#000000</color>
+    <!-- The accent of notifications: the logo's blue, the same in light and dark. -->
+    <color name="notification_accent">#0A7AFF</color>
+</resources>

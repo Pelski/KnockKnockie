@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1254 1254" width="1254" height="1254">
+  <defs>
+    <linearGradient id="door" gradientUnits="userSpaceOnUse" x1="270" y1="0" x2="655" y2="0">
+      <stop offset="0" stop-color="#0062E0"/>
+      <stop offset="1" stop-color="#3D9BFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="1254" height="1254" fill="#000000"/>
+  <rect x="600" y="185" width="385" height="835" rx="62" fill="#0A7AFF"/>
+  <path d="M655 258H885a31 31 0 0 1 31 31V917a31 31 0 0 1-31 31H655Z" fill="#070B18"/>
+  <rect x="695" y="493" width="55" height="106" rx="27.5" fill="#FFF4DC"/>
+  <rect x="806" y="493" width="55" height="106" rx="27.5" fill="#FFF4DC"/>
+  <path d="M315 262 610 146V1094L315 978Z" fill="url(#door)" stroke="url(#door)" stroke-width="92" stroke-linejoin="round"/>
+</svg>

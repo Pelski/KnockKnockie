@@ -1,0 +1,50 @@
+# KnockKnockie behind Caddy. The domain comes from KK_COOKIE_DOMAIN (.env): knock.<domain> is the app API, console.<domain>
+# the web UI, app.<domain> a protected site.
+
+# The gate: every request to a protected site is checked here first.
+#  - 2xx lets the request through;
+#  - anything else (the page for a stranger, the redirects, the refusals) is returned to the visitor as is.
+(gate) {
+	forward_auth knockknockie:8080 {
+		uri /verify
+		# Proves to the gate that the question comes from this proxy. It replaces anything the visitor sent.
+		header_up X-KK-Proxy-Secret {$KK_PROXY_SECRET}
+		# Caddy passes the visitor's headers on to the gate. Caddy writes X-Forwarded-For/Proto/Host/Method/Uri itself;
+		# these are the other ways of describing a request that the gate understands, which Caddy does not set: remove
+		# them, so nothing a visitor sends can describe the request to the gate. (X-KK-Country matters only if you name
+		# it as country_header; the default is none.)
+		header_up -X-KK-Method
+		header_up -X-KK-Host
+		header_up -X-KK-Uri
+		header_up -X-KK-Ip
+		header_up -X-KK-Country
+		header_up -X-Original-URL
+		header_up -X-Original-Method
+	}
+}
+
+# The app API (Knockie): signed JSON calls and the event stream. Not behind the gate (it has its own signatures).
+knock.{$KK_COOKIE_DOMAIN} {
+	reverse_proxy knockknockie:8081 {
+		flush_interval -1 # server-sent events must not be buffered
+	}
+}
+
+# The web UI. It is published like any protected site: behind the gate, so a stranger never even sees its sign-in page
+# (and you approve yourself from your phone). It still asks for an API key. The gate listener checks the proxy secret.
+console.{$KK_COOKIE_DOMAIN} {
+	import gate
+	reverse_proxy knockknockie:8082 {
+		header_up X-KK-Proxy-Secret {$KK_PROXY_SECRET}
+		header_up -X-KK-Pass # the signed pass is for the gate
+		flush_interval -1    # server-sent events must not be buffered
+	}
+}
+
+# A protected site. Repeat the block (or list more hosts) for every site behind the gate.
+app.{$KK_COOKIE_DOMAIN} {
+	import gate
+	reverse_proxy whoami:80 {
+		header_up -X-KK-Pass # the signed pass is for the gate, not for the app
+	}
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark in one colour (themed launcher icons): door, frame and eyes; the doorway is transparent. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="96dp"
+    android:viewportWidth="1254"
+    android:viewportHeight="1254">
+    <path android:fillColor="#000000" android:fillType="evenOdd" android:pathData="M662,185 H923 a62,62 0 0 1 62,62 V958 a62,62 0 0 1 -62,62 H662 a62,62 0 0 1 -62,-62 V247 a62,62 0 0 1 62,-62 Z M655,258 H885 a31,31 0 0 1 31,31 V917 a31,31 0 0 1 -31,31 H655 Z" />
+    <path android:fillColor="#000000" android:pathData="M722.5,493 a27.5,27.5 0 0 1 27.5,27.5 v51 a27.5,27.5 0 0 1 -55,0 v-51 a27.5,27.5 0 0 1 27.5,-27.5 Z" />
+    <path android:fillColor="#000000" android:pathData="M833.5,493 a27.5,27.5 0 0 1 27.5,27.5 v51 a27.5,27.5 0 0 1 -55,0 v-51 a27.5,27.5 0 0 1 27.5,-27.5 Z" />
+    <path
+        android:fillColor="#000000"
+        android:strokeColor="#000000"
+        android:strokeWidth="92"
+        android:strokeLineJoin="round"
+        android:pathData="M315,262 L610,146 V1094 L315,978 Z" />
+</vector>

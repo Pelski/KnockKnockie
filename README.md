@@ -1,0 +1,180 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+  <img src="docs/assets/logo.svg" alt="" width="96">
+</picture>
+
+# KnockKnockie
+
+*Source-available, not open source: free at home and for other noncommercial use under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md); commercial use needs a paid licence ([COMMERCIAL.md](COMMERCIAL.md)).*
+
+KnockKnockie is a self-hosted approval gate for anything that sits behind a reverse proxy. A stranger who opens one of
+your sites sees a dark page with a logo and one line. Nothing on the page says what it is. If they press Space, your
+phone gets a notification; you let their browser in for a time you choose, or you refuse. Everyone else, and every
+automated client without a pass, gets a plain `403`.
+
+It has two parts:
+
+- **KnockKnockie**, the server (`server/`): a single static Go binary with no dependencies outside the standard
+  library. It answers the proxy's forward-auth question, serves the page, talks to the phones and sends push
+  notifications.
+- **Knockie**, the approval app (`ios/`, `android/`): shows who is knocking (the app, host, a two-digit code, address, browser),
+  lets them in for 15 minutes up to 30 days, for one app or for everything, ends sessions, and shows recent attempts. No account,
+  no analytics.
+
+Nothing is hosted for you. You run the server, you build the apps under your own bundle or application id, and you
+bring your own push credentials (or use none: the app then shows knocks while it is open).
+
+## What it does
+
+- **A gate in front of anything behind a reverse proxy** (Caddy, Traefik, nginx, or any proxy that can ask a service whether a request may pass).
+- **Rules and apps**: allow, challenge or block by host **and path**, optionally only for some client networks; split a host into named apps that are
+  approved separately ([docs/rules.md](docs/rules.md)).
+- **Approve from a phone** (iPhone and Android apps, hardware-backed keys, push through APNs and FCM), **from a web console**
+  ([docs/console.md](docs/console.md)), or **from your own software**: an integration API with scoped keys and signed webhooks
+  ([docs/api.md](docs/api.md), [docs/webhooks.md](docs/webhooks.md), [docs/integrations.md](docs/integrations.md)).
+- **Passes** for your own programs to get through without a browser ([docs/own-clients.md](docs/own-clients.md)).
+- **Settings that change while it runs** (rules, limits, texts, the look of the pages), and a plain configuration file and environment for the rest.
+- One static Go binary, standard library only; no database; no account, no telemetry.
+
+## How it works
+
+```
+                          forward auth: "may this request pass?"
+  visitor ──▶ reverse proxy ───────────────────────────────▶ knockknockie  (gate listener :8080, private)
+  (browser)   Caddy / Traefik / nginx ◀── 200: pass the request on         │
+                   │                      403: the page, or a text refusal │ push (APNs / FCM), webhooks
+                   ▼                                                        ▼
+              your app                                          Knockie (iPhone, Android), your software
+                                                                            │ signed requests, API keys
+  phone ──▶ https://knock.example.com ──▶ reverse proxy ──▶ knockknockie (API listener :8081)
+  you ────▶ https://console.example.com ─▶ reverse proxy, behind the gate ─▶ knockknockie (console :8082)
+```
+
+1. Every request to a protected host is first sent to the gate (`GET /verify`). The rules decide: `allow` lets it through, `block` refuses it,
+   `challenge` (the default) lets it through only with a valid signed pass or a session cookie that covers the app; anything else is refused
+   with `403`.
+2. A browser navigation gets the landing page. Pressing Space (or the line) creates a request with a two-digit code,
+   shown to the visitor as dots, and notifies your phone.
+3. In Knockie you see the host, the code, the address and the browser, check that the code matches the dots on the
+   stranger's screen, authenticate with Face ID, fingerprint or device credential, and choose how long to let them in and whether that is for this app only or for everything.
+4. The waiting page refreshes every two seconds. When approved, the browser collects a session cookie and is sent to
+   the page it asked for.
+
+Everything the phone sends is signed with a key that lives in the phone's secure hardware. The server holds only the
+public keys.
+
+## Quick start (docker compose and Caddy)
+
+You need a Linux machine with Docker and Docker Compose v2, a domain you control, and ports 80 and 443 reachable from the
+internet. This example gates `app.example.com` and publishes the app API on `knock.example.com`; use your own domain
+throughout. The steps below are the same ones `deploy/caddy/` is built for.
+
+1. **DNS.** Point `app.example.com`, `knock.example.com` and `console.example.com` at the machine. Caddy fetches the certificates itself.
+
+2. **Get the files and write the settings.**
+
+   ```sh
+   git clone https://github.com/Pelski/knockknockie.git
+   cd knockknockie/deploy/caddy
+   umask 077
+   cat > .env <<EOF
+   KK_COOKIE_DOMAIN=example.com
+   KK_PUBLIC_URL=https://knock.example.com
+   KK_PROXY_SECRET=$(openssl rand -hex 32)
+   EOF
+   ```
+
+   `KK_COOKIE_DOMAIN` is the domain every protected host belongs to. `KK_PROXY_SECRET` is shared between Caddy and the
+   gate (at least 32 characters). If the registry image is unavailable, [build it locally](docs/install.md#the-container-image).
+
+3. **Point the example at your app.** In `compose.yaml` replace the `whoami` service by your own and in `Caddyfile`
+   change the `reverse_proxy whoami:80` line of the `app.{$KK_COOKIE_DOMAIN}` block to it. Keep the line that removes
+   `X-KK-Pass`, and keep your application on the `apps` network only (the gate is on the `gate` network, which your application
+   cannot reach). To try the gate first, leave `whoami` as it is.
+
+4. **Start it.**
+
+   ```sh
+   docker compose up -d
+   docker compose exec knockknockie /knockknockie config check
+   docker compose logs knockknockie
+   ```
+
+   On the very first start the output holds a **one-time setup link** (`https://console.example.com/setup#…`, valid 30 minutes, works once, never offered again). Open it: the console makes the first **admin key**, shows it once
+   (keep it) and starts a guided setup that checks your proxy, pairs the phone, sets up notifications and lets your own network in. (Prefer the command line? `docker compose exec knockknockie /knockknockie keys create --name console --scope admin`.)
+   `config check` reports `ok` and a warning that no push provider is configured; that is fine for now. (The gate listens on all
+   interfaces inside its private network, so the server insists on the proxy secret you set in step 2.)
+
+5. **Try it from a browser.** Open `https://app.example.com`. You should see the dark page with the logo and the line
+   "Press space to wait". Pressing Space shows the waiting page; nobody can approve yet.
+
+6. **Get the app and pair the phone.** Knockie is not in any app store: build it under your own id by following
+   [docs/apps.md](docs/apps.md) (Xcode and an Apple developer team for the iPhone; Gradle for Android). Then:
+
+   ```sh
+   docker compose exec knockknockie /knockknockie pair
+   ```
+
+   It prints a QR code, a `knockie://pair?...` link and a typed code, then waits for the phone. Scan the code **inside the app**
+   (or paste the link, or type the server address and the code); do not send the link through a chat. The phone must be able to
+   reach `https://knock.example.com`. When the phone has paired, `pair` prints the key fingerprint of the new device: compare it with
+   the fingerprint on the phone's device screen. If they differ, somebody else used the link: `knockknockie devices remove <id>`.
+
+7. **Knock.** Press Space on `https://app.example.com` in a private window. Your phone shows the app, the host and the code; let
+   the browser in. The page opens the site.
+
+8. **Shape it.** In the console (`https://console.example.com`; after the first setup you are signed in for an hour, later the gate asks you to knock first: let yourself in from the phone) use *Rules* to let your home network in,
+   make a path public or block one ([docs/rules.md](docs/rules.md)), and *Appearance* to make the page yours.
+
+Push notifications are optional and need an Apple key (iPhone) or a Firebase service account (Android), which you can give the server in the console's setup guide, with a test notification; see
+[docs/apps.md](docs/apps.md). Without them the app shows knocks while it is open.
+
+## Documentation
+
+| | |
+|---|---|
+| [docs/install.md](docs/install.md) | Docker compose, a plain binary with systemd, building the image, first run |
+| [docs/proxies/caddy.md](docs/proxies/caddy.md), [traefik](docs/proxies/traefik.md), [nginx](docs/proxies/nginx.md) | The proxy side (gate, API host, console host), with tested examples |
+| [docs/proxies/other.md](docs/proxies/other.md) | The contract for any other proxy |
+| [docs/configuration.md](docs/configuration.md) | Every option, its environment variable and default; bootstrap versus settings |
+| [docs/rules.md](docs/rules.md) | Rules and apps: patterns with paths, allow / challenge / block, examples, the tester |
+| [docs/console.md](docs/console.md) | The web console: turning it on, publishing it safely, every screen |
+| [docs/sign-in.md](docs/sign-in.md), [docs/recipes.md](docs/recipes.md) | A single sign-on page behind the gate; things that cannot knock (apps, feeds, git) and sites behind a CDN |
+| [docs/api.md](docs/api.md) | The integration API: keys and scopes, every endpoint |
+| [docs/webhooks.md](docs/webhooks.md) | Events, payloads, signature verification, retries |
+| [docs/integrations.md](docs/integrations.md) | Building your own approval client or notifier |
+| [docs/customization.md](docs/customization.md) | Logo, colours, fonts, texts, language |
+| [docs/apps.md](docs/apps.md) | Building and signing Knockie, APNs, FCM, pairing, using the app |
+| [docs/own-clients.md](docs/own-clients.md) | The pass header for your own API clients, with code |
+| [docs/security.md](docs/security.md) | Threat model, what is and is not protected, hardening checklist, why `403` |
+| [docs/operations.md](docs/operations.md) | State, backup, upgrade, logs, troubleshooting |
+| [docs/releasing.md](docs/releasing.md) | Calendar versions, release artifacts and container publishing |
+
+Also: [SECURITY.md](SECURITY.md) (reporting a vulnerability), [CONTRIBUTING.md](CONTRIBUTING.md),
+[CHANGELOG.md](CHANGELOG.md), and the app READMEs [ios/README.md](ios/README.md) and
+[android/README.md](android/README.md).
+
+## What it does not do
+
+KnockKnockie is a gate in front of sites, not an identity system. An approval lets a browser through to the **app** it was for (or, if you choose
+"everything", to every gated app under the cookie domain) until it expires or you end it, and the session is a bearer cookie, not tied to an address; there are no users or
+roles. It does not replace authentication inside your applications. Read
+[docs/security.md](docs/security.md) before relying on it.
+
+## Repository layout
+
+```
+server/    Go module `knockknockie` (standard library only): the gate, the app API, push, the admin CLI
+ios/       Knockie for iPhone (SwiftUI, XcodeGen project, no third-party dependencies)
+android/   Knockie for Android (Kotlin, Jetpack Compose, Gradle)
+deploy/    ready examples: docker compose with Caddy, Traefik or nginx; a systemd unit; an example configuration
+docs/      the guides above
+```
+
+## Licence
+
+KnockKnockie and Knockie are **source-available, not open source**. They are licensed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md): free at home, for hobby and personal projects, for study and research, and for
+charities, schools and other noncommercial organisations. **Commercial use needs a paid licence**: see [COMMERCIAL.md](COMMERCIAL.md)
+(contact: [pelski@togi.media](mailto:pelski@togi.media)). Contributions are accepted under the terms in [CONTRIBUTING.md](CONTRIBUTING.md).

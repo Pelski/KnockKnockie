@@ -1,0 +1,86 @@
+# KnockKnockie behind Traefik v3 (ForwardAuth middleware). Quick start:
+#
+#   cp ../env.example .env     # then fill in KK_PROXY_SECRET (openssl rand -hex 32) and the domain
+#   docker compose up -d
+#   docker compose exec knockknockie /knockknockie pair
+#   docker compose logs knockknockie   # prints a one-time link (https://console.<domain>/setup#...): open it to make the first admin key
+#   (or: docker compose exec knockknockie /knockknockie keys create --name console --scope admin)
+#
+# The web UI is https://console.<domain>, behind the gate (router kk-console). Routers, services and the three middlewares are in dynamic/knockknockie.yml (the file provider: Traefik does not
+# need the Docker socket). A protected router uses `middlewares: [kk-secret, kk-gate, kk-strip]`, in that order.
+# Certificates: Let's Encrypt through the "le" resolver in traefik.yml.
+# Networks: "gate" joins Traefik and the gate; "apps" joins Traefik and the protected apps. An app cannot reach the gate.
+
+services:
+  knockknockie:
+    image: ${KK_IMAGE:-ghcr.io/pelski/knockknockie:latest}
+    restart: unless-stopped
+    environment:
+      KNOCKKNOCKIE_COOKIE_DOMAIN: ${KK_COOKIE_DOMAIN:?set it in .env}
+      KNOCKKNOCKIE_PUBLIC_URL: ${KK_PUBLIC_URL:?set it in .env}
+      # The web UI; the one-time setup link is built from it.
+      KNOCKKNOCKIE_CONSOLE_URL: https://console.${KK_COOKIE_DOMAIN}
+      KNOCKKNOCKIE_PROXY_SECRET: ${KK_PROXY_SECRET:?set it in .env}
+      # Traefik appends the peer address to X-Forwarded-For: the entry it added is the last one (hops = 1).
+      KNOCKKNOCKIE_API_CLIENT_IP_HEADER: X-Forwarded-For
+      # Push (optional); empty values mean "off". With secret files instead: KNOCKKNOCKIE_APNS_KEY_FILE=/run/secrets/apns_key
+      KNOCKKNOCKIE_APNS_KEY: ${KK_APNS_KEY:-}
+      KNOCKKNOCKIE_APNS_KEY_ID: ${KK_APNS_KEY_ID:-}
+      KNOCKKNOCKIE_APNS_TEAM_ID: ${KK_APNS_TEAM_ID:-}
+      KNOCKKNOCKIE_APNS_BUNDLE_ID: ${KK_APNS_BUNDLE_ID:-}
+      KNOCKKNOCKIE_FCM_SERVICE_ACCOUNT: ${KK_FCM_SERVICE_ACCOUNT:-}
+    # secrets: [apns_key, fcm_service_account]
+    volumes:
+      - kk-data:/data # devices, sessions, history, the admin socket
+    # Only the proxy shares a network with the gate: a compromised app cannot reach the gate or the API.
+    networks: [gate]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # No ports: only the proxy talks to the gate (8080), the API (8081) and the web UI (8082), over the private "gate" network.
+
+
+  traefik:
+    image: traefik:v3.8.2@sha256:2726607832a1f9475c4b011547ccc27bba3d29bca70841696e46fd3f3cdaf267
+    restart: unless-stopped
+    command: ["--configFile=/etc/traefik/traefik.yml"]
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      KK_PROXY_SECRET: ${KK_PROXY_SECRET}
+      KK_COOKIE_DOMAIN: ${KK_COOKIE_DOMAIN}
+    volumes:
+      - ./traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./dynamic:/etc/traefik/dynamic:ro
+      - letsencrypt:/letsencrypt
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      knockknockie:
+        condition: service_healthy
+    networks: [gate, apps]
+
+  # The protected app: replace it with yours (it is only on the "apps" network: only Traefik reaches it).
+  whoami:
+    image: traefik/whoami:v1.11.0@sha256:200689790a0a0ea48ca45992e0450bc26ccab5307375b41c84dfc4f2475937ab
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [apps]
+
+networks:
+  gate:
+  apps:
+
+# Push keys kept out of the environment (`docker inspect` shows environment variables, not secrets): put the files in
+# ./secrets, uncomment this block and the two `secrets:` lines of the knockknockie service, and delete the matching
+# KNOCKKNOCKIE_APNS_KEY / KNOCKKNOCKIE_FCM_SERVICE_ACCOUNT lines there.
+# secrets:
+#   apns_key: { file: ./secrets/AuthKey.p8 }
+#   fcm_service_account: { file: ./secrets/service-account.json }
+
+volumes:
+  kk-data:
+  letsencrypt:

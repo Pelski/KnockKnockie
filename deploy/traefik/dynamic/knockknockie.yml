@@ -1,0 +1,89 @@
+# Routers, services and middlewares for KnockKnockie. A protected router uses, in this order:
+#   middlewares: [kk-secret, kk-gate, kk-strip]
+# (This file is a Go template: {{ env "..." }} is replaced when Traefik reads it.)
+http:
+  routers:
+    # The app API (Knockie) on its own host. Not behind the gate: its requests are signed.
+    kk-api:
+      rule: 'Host(`knock.{{ env "KK_COOKIE_DOMAIN" }}`)'
+      entryPoints: [websecure]
+      tls:
+        certResolver: le
+      service: kk-api
+
+    # The web UI, behind the gate like any protected site: a stranger does not even see its sign-in page. It still asks
+    # for an API key. It needs the proxy secret (kk-secret) and does not get the signed pass (kk-console-strip).
+    kk-console:
+      rule: 'Host(`console.{{ env "KK_COOKIE_DOMAIN" }}`)'
+      entryPoints: [websecure]
+      tls:
+        certResolver: le
+      middlewares: [kk-secret, kk-gate, kk-console-strip]
+      service: kk-console
+
+    # A protected site. Copy the router (and the service) for every site behind the gate.
+    app:
+      rule: 'Host(`app.{{ env "KK_COOKIE_DOMAIN" }}`)'
+      entryPoints: [websecure]
+      tls:
+        certResolver: le
+      middlewares: [kk-secret, kk-gate, kk-strip]
+      service: app
+
+  services:
+    kk-api:
+      loadBalancer:
+        servers:
+          - url: "http://knockknockie:8081"
+        responseForwarding:
+          flushInterval: "1ms" # server-sent events
+    kk-console:
+      loadBalancer:
+        servers:
+          - url: "http://knockknockie:8082"
+        responseForwarding:
+          flushInterval: "1ms" # server-sent events
+    app:
+      loadBalancer:
+        servers:
+          - url: "http://whoami:80"
+
+  middlewares:
+    # ForwardAuth cannot add a header to the auth request itself, so the shared secret is put on the request first
+    # (replacing anything the visitor sent) and handed to the gate by authRequestHeaders below.
+    kk-secret:
+      headers:
+        customRequestHeaders:
+          X-KK-Proxy-Secret: '{{ env "KK_PROXY_SECRET" }}'
+
+    kk-gate:
+      forwardAuth:
+        address: "http://knockknockie:8080/verify"
+        # Never trust X-Forwarded-* that arrive from outside: Traefik writes them itself.
+        trustForwardHeader: false
+        # Only these request headers are forwarded to the gate. Everything the gate needs to know about the original
+        # request (method, host, uri, address, scheme) comes in the X-Forwarded-* headers Traefik adds, and nothing
+        # else a visitor sends (X-KK-Ip, X-KK-Host, ...) can reach the gate.
+        authRequestHeaders:
+          - Cookie
+          - User-Agent
+          - Accept
+          - Sec-Fetch-Mode
+          - Sec-Fetch-Dest
+          - X-KK-Proxy-Secret
+          - X-KK-Pass
+
+    # For the web UI: only the signed pass is taken off (the console checks the proxy secret itself).
+    kk-console-strip:
+      headers:
+        customRequestHeaders:
+          X-KK-Pass: ""
+
+    # After the gate has let a request through: take the proxy secret and the signed pass off it, so the protected app
+    # never sees them. (An app that sees the secret could ask the gate on a visitor's behalf.) An empty value removes
+    # the header.
+    kk-strip:
+      headers:
+        customRequestHeaders:
+          X-KK-Proxy-Secret: ""
+          X-KK-Pass: ""

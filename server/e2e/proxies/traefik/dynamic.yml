@@ -1,0 +1,80 @@
+http:
+  routers:
+    api:
+      rule: "Host(`knock.example.test`)"
+      priority: 100
+      entryPoints: [web]
+      service: api
+    # every other host of the test domain is a gated app (the tests use several)
+    app:
+      rule: 'HostRegexp(`^[a-z0-9.-]+\.example\.test$`)'
+      priority: 1
+      entryPoints: [web]
+      middlewares: [kk-secret, kk-gate, kk-strip]
+      service: app
+    # a second protected site, whose upstream routes by the raw path prefix
+    raw:
+      rule: "Host(`raw.example.test`)"
+      priority: 50
+      entryPoints: [web]
+      middlewares: [kk-secret, kk-gate, kk-strip]
+      service: raw
+    # the web UI, as a host of its own, behind the gate. It keeps the proxy secret (the console checks it); here TLS is
+    # not terminated, so the proxy says it is.
+    console:
+      rule: "Host(`console.example.test`)"
+      priority: 100
+      entryPoints: [web]
+      middlewares: [kk-secret, kk-gate, kk-console]
+      service: console
+  middlewares:
+    # Traefik cannot add a header to the auth request itself, so the secret is put on the request first
+    # (replacing anything the visitor sent) and forwarded to the gate by authRequestHeaders.
+    kk-secret:
+      headers:
+        customRequestHeaders:
+          X-KK-Proxy-Secret: "e2e-proxy-secret-0123456789abcdef-0123"
+    kk-gate:
+      forwardAuth:
+        address: "http://127.0.0.1:18081/verify"
+        trustForwardHeader: false
+        authRequestHeaders:
+          - Cookie
+          - User-Agent
+          - Accept
+          - Sec-Fetch-Mode
+          - Sec-Fetch-Dest
+          - X-KK-Proxy-Secret
+          - X-KK-Pass
+    # after the gate: the protected app must not see the secret or the pass
+    kk-strip:
+      headers:
+        customRequestHeaders:
+          X-KK-Proxy-Secret: ""
+          X-KK-Pass: ""
+    kk-console:
+      headers:
+        customRequestHeaders:
+          X-KK-Pass: ""
+          X-Forwarded-Proto: "https"
+  services:
+    raw:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:18086"
+    console:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:18084"
+        responseForwarding:
+          flushInterval: "1ms"
+    api:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:18082"
+        responseForwarding:
+          flushInterval: "1ms"
+    app:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:18083"

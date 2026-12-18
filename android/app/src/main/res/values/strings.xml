@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Knockie</string>
+
+    <!-- Actions -->
+    <string name="action_let_in">Let in</string>
+    <string name="action_refuse">Refuse</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+    <string name="action_try_again">Try again</string>
+    <string name="action_pair">Pair</string>
+    <string name="action_unpair">Unpair</string>
+    <string name="action_add_server">Add a server</string>
+    <string name="action_allow_camera">Allow the camera</string>
+    <string name="action_open_settings">Settings</string>
+    <string name="action_forget_here">Remove from this phone only</string>
+    <string name="action_end_all">End all</string>
+    <string name="action_end_session">End session</string>
+
+    <!-- State screen -->
+    <string name="loading">Loading</string>
+    <string name="read_failed">Could not read the entries</string>
+    <string name="knock_expired">Expired</string>
+    <string name="unknown_browser">Unknown browser</string>
+    <string name="code_description">Code %1$s</string>
+    <string name="app_id_line">Application id: %1$s</string>
+    <string name="let_in_title">Let in %1$s</string>
+    <string name="let_in_scope_title">What it covers</string>
+    <string name="let_in_duration_title">For how long</string>
+    <string name="scope_only_app">Only %1$s</string>
+    <string name="scope_everything">Everything</string>
+    <string name="scope_app_hint">Only %1$s. Other applications behind this gate still ask.</string>
+    <string name="scope_everything_hint">Every application behind this gate, not only this one.</string>
+    <string name="presence_scope_app">Only %1$s</string>
+    <string name="presence_scope_all">Everything behind this gate. This request: %1$s</string>
+    <string name="let_in_description">Let in, choose what it covers and for how long</string>
+    <string name="let_in_section">Let in</string>
+    <string name="recent_attempts">Recent attempts</string>
+    <string name="session_description">Session of %1$s</string>
+    <string name="servers_menu">Servers</string>
+    <string name="notice_offline">The server does not answer. Decisions will wait.</string>
+    <string name="notice_cannot_approve">This phone may not let anyone in.</string>
+    <string name="end_all_title">End all sessions?</string>
+    <string name="end_all_message">Every browser will see the gate again.</string>
+    <string name="day_today">Today</string>
+    <string name="day_yesterday">Yesterday</string>
+    <string name="entry_count">×%1$d</string>
+
+    <string name="duration_15_minutes">15 minutes</string>
+    <string name="duration_1_hour">1 hour</string>
+    <string name="duration_3_hours">3 hours</string>
+    <string name="duration_8_hours">8 hours</string>
+    <string name="duration_24_hours">24 hours</string>
+    <string name="duration_3_days">3 days</string>
+    <string name="duration_7_days">7 days</string>
+    <string name="duration_14_days">14 days</string>
+    <string name="duration_30_days">30 days</string>
+
+    <string name="remaining_ending">ending</string>
+    <string name="remaining_minutes">%1$d min left</string>
+    <string name="remaining_hours">%1$d h left</string>
+    <plurals name="remaining_days">
+        <item quantity="one">%1$d day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+
+
+    <!-- Why something did not go through -->
+    <string name="failure_already_decided">Somebody already decided</string>
+    <string name="failure_expired">The request has expired</string>
+    <string name="failure_unknown_request">This request is gone</string>
+    <string name="failure_not_approver">This phone may not decide</string>
+    <string name="failure_bad_signature">The server did not accept this phone\'s signature</string>
+    <string name="failure_unpaired">The server does not know this phone any more</string>
+    <string name="failure_offline">The server does not answer</string>
+    <string name="failure_no_key">Could not sign the decision</string>
+    <string name="failure_no_screen_lock">Set a screen lock on this phone to let people in</string>
+    <string name="failure_needs_app">Open the app to decide</string>
+    <string name="failure_storage_error">The server could not save this. Try again.</string>
+    <string name="failure_unknown">Something went wrong</string>
+
+    <!-- Device screen -->
+    <string name="device_title">This phone</string>
+    <string name="device_fingerprint">Key fingerprint</string>
+    <string name="device_fingerprint_hint">The server lists the same fingerprint for this phone.</string>
+    <string name="device_key_storage">Key storage</string>
+    <string name="device_key_strongbox">StrongBox security chip</string>
+    <string name="device_key_hardware">Secure hardware</string>
+    <string name="device_key_software">Software only</string>
+    <string name="device_key_unknown">Not reported by this phone</string>
+    <string name="device_key_missing">The key is gone</string>
+    <string name="device_key_hint">The private key cannot leave this phone.</string>
+    <string name="device_server">Server</string>
+    <string name="device_name">Device name</string>
+    <string name="device_may_approve">Can let people in</string>
+    <string name="device_may_approve_yes">Yes</string>
+    <string name="device_may_approve_no">No</string>
+    <string name="device_may_approve_no_hint">The server only lets this phone see the knocks.</string>
+    <string name="device_notifications">Notifications</string>
+    <string name="device_push_on">On</string>
+    <string name="device_push_blocked">Off in the phone\'s settings</string>
+    <string name="device_push_absent">Not part of this build</string>
+    <string name="device_push_hint">Knocks arrive as notifications with Let in and Refuse.</string>
+    <string name="device_push_absent_hint">Knocks show up while the app is open.</string>
+    <string name="unpair_title">Unpair from %1$s?</string>
+    <string name="unpair_message">The server forgets this phone and the key is deleted. To pair again you need a new code.</string>
+    <string name="unpair_failure_unreachable">The server could not be reached, so it still lists this phone.</string>
+    <string name="unpair_failure_unknown">The server did not accept the request.</string>
+    <string name="key_missing_title">The key of this server is gone</string>
+    <string name="key_missing_message">It cannot be restored. Remove the server from this phone and pair again.</string>
+
+    <!-- Pairing -->
+    <string name="pair_address">Server address</string>
+    <string name="pair_code">Pairing code</string>
+    <string name="pair_device_name">Name of this phone</string>
+    <string name="pair_confirm_title">Pair with %1$s?</string>
+    <string name="pair_confirm_message">This phone gets a key of its own and can let browsers in to your sites. Only pair with a server you run.</string>
+    <string name="scan_camera_needed">The camera is needed to scan the QR code.</string>
+    <string name="scan_hint">Hold the QR code in front of the camera.</string>
+    <string name="pair_failure_address">That is not a server address.</string>
+    <string name="pair_failure_insecure">The address must start with https://.</string>
+    <string name="pair_failure_origin">Give only the address of the server, like knock.example.com.</string>
+    <string name="pair_failure_code">The code is wrong or has expired. Print a new one.</string>
+    <string name="pair_failure_attempts">Too many attempts. Try again later.</string>
+    <string name="pair_failure_already_paired">This phone is already paired with that server.</string>
+    <string name="pair_failure_too_many_devices">That server has reached its limit of paired devices.</string>
+    <string name="pair_failure_key_mismatch">The server enrolled a different key than this phone made. Do not use this server.</string>
+    <string name="pair_failure_unreachable">The server could not be reached.</string>
+    <string name="pair_failure_server">The server had a problem. Try again.</string>
+    <string name="pair_failure_key">This phone could not create a key.</string>
+    <string name="pair_failure_unknown">Pairing did not work.</string>
+
+    <!-- Presence -->
+    <string name="presence_title">Let in %1$s?</string>
+    <string name="presence_code">Code %1$s</string>
+
+    <!-- Notifications -->
+    <string name="channel_knock">Knocks</string>
+    <string name="channel_knock_description">Somebody is waiting to be let in</string>
+    <string name="channel_sending">Sending decisions</string>
+    <string name="notification_title">Someone is knocking: %1$s</string>
+    <string name="notification_code">Code %1$s</string>
+    <string name="notification_letting_in">Letting in…</string>
+    <string name="notification_refusing">Refusing…</string>
+    <string name="notification_not_let_in">Could not let in</string>
+    <string name="notification_not_refused">Could not refuse</string>
+    <string name="notification_sending">Sending your decision</string>
+    <!-- Attempts and details -->
+    <string name="outcome_let_in">Let in</string>
+    <string name="outcome_denied">Refused</string>
+    <string name="outcome_expired">Gave up</string>
+    <string name="outcome_withdrawn">Taken back</string>
+    <string name="outcome_refused">Turned away</string>
+    <string name="outcome_blocked">Blocked</string>
+    <string name="filter_let_in">Let in</string>
+    <string name="filter_refused">Refused</string>
+    <string name="filter_all">All</string>
+    <string name="attempts_search">Search host, address, application</string>
+    <string name="attempts_none">No attempts yet</string>
+    <string name="attempts_none_hint">Whoever knocks on your sites, or is turned away, will be listed here.</string>
+    <string name="attempts_none_here">Nothing here</string>
+    <string name="attempts_none_here_hint">No attempt matches this filter.</string>
+    <string name="attempts_show_all">Show all</string>
+    <string name="detail_knock">Knock</string>
+    <string name="detail_session">Browser that is let in</string>
+    <string name="detail_attempt">Attempt</string>
+    <string name="detail_gone">This is no longer here</string>
+    <string name="detail_gone_hint">It was decided, ended or has expired.</string>
+    <string name="session_grants_title">Let in for</string>
+    <string name="session_summary">%1$s · %2$s</string>
+    <string name="grant_approved_by">Approved by %1$s</string>
+    <string name="grant_until">Ends %1$s · %2$s</string>
+    <string name="let_in_before">Let in before</string>
+    <string name="nobody_knocking">Nobody is knocking</string>
+    <string name="nobody_knocking_hint">All quiet at the door. When somebody knocks on one of your sites, it shows up here, and your phone lets you know.</string>
+    <string name="last_knock_today">Last knock today at %1$s</string>
+    <string name="last_knock_yesterday">Last knock yesterday at %1$s</string>
+    <string name="last_knock_on">Last knock on %1$s at %2$s</string>
+    <plurals name="browsers_in">
+        <item quantity="one">%1$d browser is in</item>
+        <item quantity="other">%1$d browsers are in</item>
+    </plurals>
+    <string name="nobody_in">Nobody is let in right now.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="scope_only_one_app">Only this application</string>
+    <string name="copied">Copied</string>
+    <string name="action_details">Details</string>
+    <string name="action_end">End</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_done">Done</string>
+    <string name="action_change">Change</string>
+    <string name="action_allow_notifications">Turn on notifications</string>
+    <string name="action_app_settings">App settings</string>
+    <string name="device_language">Language</string>
+    <string name="device_language_value">Chosen in the system settings</string>
+    <string name="field_code">Code</string>
+    <string name="field_application">Application</string>
+    <string name="field_application_id">Application id</string>
+    <string name="field_host">Host</string>
+    <string name="field_path">Path</string>
+    <string name="field_address">Address</string>
+    <string name="field_last_address">Last address</string>
+    <string name="field_country">Country</string>
+    <string name="field_client">Browser and system</string>
+    <string name="field_user_agent">Browser identification</string>
+    <string name="field_attempts">From this address</string>
+    <string name="field_let_in_before">Let in before</string>
+    <string name="field_outcome">Outcome</string>
+    <string name="field_scope">Covers</string>
+    <string name="field_duration">Let in for</string>
+    <string name="field_decided_by">Decided by</string>
+    <string name="field_approved_by">Approved by</string>
+    <string name="field_when">When</string>
+    <string name="field_created">Started</string>
+    <string name="field_expires">Ends</string>
+    <string name="field_decided_at">Decided</string>
+    <string name="field_last_seen">Last seen</string>
+    <string name="field_last_request">Last request</string>
+    <string name="field_requests">Requests let through</string>
+    <string name="field_count">Times</string>
+    <string name="field_id">Id</string>
+    <plurals name="attempts_today">
+        <item quantity="one">%1$d attempt from this address in 24 hours</item>
+        <item quantity="other">%1$d attempts from this address in 24 hours</item>
+    </plurals>
+    <plurals name="span_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="span_hours">
+        <item quantity="one">%1$d hour</item>
+        <item quantity="other">%1$d hours</item>
+    </plurals>
+    <plurals name="span_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+
+    <!-- Introduction and pairing -->
+    <string name="onb_skip">Skip</string>
+    <string name="onb_next">Next</string>
+    <string name="onb_start">Get started</string>
+    <string name="onb_1_title">Decide who gets in</string>
+    <string name="onb_1_body">KnockKnockie keeps strangers out of your websites. When someone knocks, you decide here whether to let them in.</string>
+    <string name="onb_2_title">How it works</string>
+    <string name="onb_2_body">Someone knocks on one of your sites, your phone tells you, and you let them in or turn them away.</string>
+    <string name="onb_3_title">Know when someone knocks</string>
+    <string name="onb_3_body">Allow notifications and a knock reaches you at once, with Let in and Refuse right in it.</string>
+    <string name="onb_3_no_push">This build shows knocks while the app is open.</string>
+    <string name="onb_3_on">Notifications are on.</string>
+    <string name="onb_4_title">Only you decide</string>
+    <string name="onb_4_body">Before anyone is let in, Knockie asks for your face, fingerprint or screen lock. Nobody else can approve for you.</string>
+    <string name="scan_camera_denied">Camera access is off. Allow it in the app settings to scan, or go back and type the code.</string>
+    <string name="pair_failure_code_hint">In your console open Devices, then Pair a phone, to make a new code.</string>
+    <string name="paired_title">Paired with %1$s</string>
+    <string name="paired_compare">Compare this with the fingerprint your console shows for this phone under Devices. If they differ, unpair and start again.</string>
+    <string name="how_knock">Someone knocks</string>
+    <string name="how_phone">Your phone</string>
+    <string name="how_answer">You answer</string>
+    <string name="page_of">Page %1$d of %2$d</string>
+    <string name="pair_step_title">Pair with your server</string>
+    <string name="pair_step_body">On your server open the console, then Devices, then Pair a phone. Then scan its QR code here.</string>
+    <string name="action_scan">Scan the QR code</string>
+    <string name="action_type_code">Type the code</string>
+    <string name="scan_title">Scan the QR code</string>
+    <string name="manual_title">Type the code</string>
+    <string name="manual_body">Type the address of your server and the code its console shows under Devices, Pair a phone. The address field also takes a pasted link.</string>
+    <string name="pair_sheet_address">Server address</string>
+    <string name="pair_sheet_insecure_title">The connection is not encrypted</string>
+    <string name="pair_sheet_insecure">The address does not start with https://. Pair only if you know why.</string>
+    <string name="pair_working">Pairing…</string>
+    <string name="icon_title">App icon</string>
+    <string name="icon_hint">Automatic follows your phone: white in light, black in dark. Your launcher may refresh for a moment when you change it.</string>
+    <string name="icon_automatic">Automatic</string>
+    <string name="icon_light">Light</string>
+    <string name="icon_dark">Dark</string>
+    <string name="icon_blue">Blue</string>
+    <string name="icon_graphite">Graphite</string>
+    <string name="icon_indigo">Indigo</string>
+    <string name="icon_orange">Orange</string>
+    <string name="failure_nothing_to_undo">The block has run out already, so there is nothing to take back.</string>
+    <string name="field_blocked_until">Blocked until</string>
+    <string name="field_undone_at">Refusal taken back</string>
+    <string name="field_undone_by">Taken back by</string>
+    <string name="refused_snackbar">Refused %1$s</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_ask_again">Let them ask again</string>
+    <string name="blocked_section">Refused, still blocked</string>
+    <string name="blocked_until">Blocked until %1$s</string>
+    <string name="refusal_taken_back">Refusal taken back</string>
+    <string name="refusal_taken_back_by">Refusal taken back by %1$s</string>
+</resources>

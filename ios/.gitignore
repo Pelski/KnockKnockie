@@ -1,0 +1,8 @@
+Config/Signing.local.xcconfig
+Knockie.xcodeproj/
+.build/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/

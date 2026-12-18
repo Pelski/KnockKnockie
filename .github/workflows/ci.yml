@@ -1,0 +1,159 @@
+# Build and test everything. Written for GitHub Actions; it also runs on Gitea Actions with runners labelled
+# ubuntu-latest and macos-26 (drop the `ios` job if you have no macOS runner). Actions are pinned by commit SHA; the version
+# is in the comment.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  server:
+    name: server (go ${{ matrix.go }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.22 is the language version in go.mod, 1.27 the toolchain the image is built with.
+        go: ['1.22', '1.27']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: server/go.mod
+      # gofmt, go vet (also with the e2e tag), staticcheck if present
+      - run: make -C server lint
+      # go vet, then go test -race
+      - run: make -C server race
+      # the end-to-end walk against the built binary, the test playing the proxy
+      - run: make -C server e2e
+      # a short smoke run of the path-policy fuzz target: no ambiguous path may be allowed or narrowed to an app
+      - run: make -C server fuzz FUZZTIME=20s
+
+  vectors:
+    name: signature vectors are identical
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make vectors-check
+
+  e2e:
+    name: e2e behind ${{ matrix.proxy }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        proxy: [caddy, traefik, nginx]
+    env:
+      PROXY: ${{ matrix.proxy }}
+      CADDY_VERSION: '2.11.9'
+      CADDY_SHA256: 5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+      TRAEFIK_VERSION: 'v3.8.2'
+      TRAEFIK_SHA256: f2e544f0d445b084085cedde63385810ad28713edecbc6f37969bceb7f407b34
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.27'
+          cache-dependency-path: server/go.mod
+      - name: Install the proxy
+        run: |
+          set -euo pipefail
+          case "$PROXY" in
+            caddy)
+              curl -fsSL -o caddy.tgz "https://github.com/caddyserver/caddy/releases/download/v${CADDY_VERSION}/caddy_${CADDY_VERSION}_linux_amd64.tar.gz"
+              echo "${CADDY_SHA256}  caddy.tgz" | sha256sum -c -
+              tar xzf caddy.tgz caddy
+              echo "CADDY=$PWD/caddy" >> "$GITHUB_ENV"
+              ;;
+            traefik)
+              curl -fsSL -o traefik.tgz "https://github.com/traefik/traefik/releases/download/${TRAEFIK_VERSION}/traefik_${TRAEFIK_VERSION}_linux_amd64.tar.gz"
+              echo "${TRAEFIK_SHA256}  traefik.tgz" | sha256sum -c -
+              tar xzf traefik.tgz traefik
+              echo "TRAEFIK=$PWD/traefik" >> "$GITHUB_ENV"
+              ;;
+            nginx)
+              sudo apt-get update
+              sudo apt-get install -y nginx
+              sudo systemctl stop nginx || true
+              echo "NGINX_BIN=/usr/sbin/nginx" >> "$GITHUB_ENV"
+              ;;
+          esac
+      - name: End-to-end walk behind the proxy
+        run: make -C server "e2e-${PROXY}"
+
+  ios:
+    name: iOS (package tests, simulator build)
+    # The app uses iOS 26 SDK APIs and Swift 6.2 build settings: it needs Xcode 26 or newer, which macos-15 does not select.
+    runs-on: macos-26
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package tests
+        working-directory: ios/Packages/KnockieKit
+        run: swift test
+      - name: Generate the Xcode project
+        working-directory: ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Unsigned simulator build
+        working-directory: ios
+        run: |
+          xcodebuild -project Knockie.xcodeproj -scheme Knockie \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+  android:
+    name: Android (unit tests, debug build, lint)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The checked-in gradle-wrapper.jar must be one Gradle published.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      # Gradle downloads missing SDK components (platform 37.1, build tools) once the licences are accepted.
+      - name: Accept the Android SDK licences
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+      - name: Test, assemble, lint
+        working-directory: android
+        run: ./gradlew test assembleDebug lintDebug
+      - name: Reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: android/app/build/reports
+          if-no-files-found: ignore
