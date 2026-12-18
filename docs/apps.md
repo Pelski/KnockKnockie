@@ -271,6 +271,14 @@ Things to know:
 
 ## Using the app
 
+### What it looks like
+
+The screenshots use made-up data. They show iPhone; the Android app has the same tabs and screens.
+
+| Access | Several knocks | History | A session | Settings |
+|---|---|---|---|---|
+| <img src="assets/screenshots/ios-access.png" alt="A knock: code 47, dots, browser and address, Refuse and Let In" width="170"> | <img src="assets/screenshots/ios-knocking.png" alt="Three knocks waiting, each with what Let In will do" width="170"> | <img src="assets/screenshots/ios-history.png" alt="History with Let in, Refused and All filters" width="170"> | <img src="assets/screenshots/ios-session.png" alt="A browser that is in: its name, address and grants" width="170"> | <img src="assets/screenshots/ios-settings.png" alt="Settings: key fingerprint, server, app icon, pairing" width="170"> |
+
 - **First launch:** a short introduction (what the app is, pairing, notifications asked in context, Face ID), skipped for good once a server is paired; the pairing screen says what to do on the
   server ("open your console, Devices, Pair a phone") and shows the server's name and the fingerprint to compare. Empty states say what will happen when somebody knocks.
 - **Access** shows the application, host and path. Compare the code and dot pattern with the visitor's screen before

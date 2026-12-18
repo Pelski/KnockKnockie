@@ -7,6 +7,20 @@ pages, the limits. It is an ordinary web page served by the server (no framework
 It is optional and it is a **sensitive** surface: whoever signs in controls the gate (with a passkey; see [Signing in](#signing-in)). Read [Exposing it safely](#exposing-it-safely)
 before you publish it.
 
+## What it looks like
+
+The screenshots use made-up data.
+
+<img src="assets/screenshots/console-overview.png" alt="Overview: two knocks waiting with their codes and dot patterns, a browser let in, recent activity">
+
+| First sign-in: add a passkey | Afterwards: sign in with a passkey |
+|---|---|
+| <img src="assets/screenshots/console-add-passkey.png" alt="The Add a passkey step after the first sign-in with the admin key"> | <img src="assets/screenshots/console-sign-in.png" alt="The sign-in page with only Sign in with a passkey"> |
+
+| Rules | Passkeys |
+|---|---|
+| <img src="assets/screenshots/console-rules.png" alt="Rules: a home network allowed, a public status page, WordPress probes blocked"> | <img src="assets/screenshots/console-passkeys.png" alt="The Passkeys page with one passkey"> |
+
 ## Turning it on
 
 The console has its own listener, `admin_listen` (default `127.0.0.1:8082`; empty turns it off). Like the gate listener it is on the loopback

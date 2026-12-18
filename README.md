@@ -34,6 +34,18 @@ It has two parts:
 Nothing is hosted for you. You run the server, you build the apps under your own bundle or application id, and you
 bring your own push credentials (or use none: the app then shows knocks while it is open).
 
+## Screenshots
+
+All screenshots use made-up data: `example.com` hosts and documentation address ranges.
+
+| What a stranger sees | Knockie: someone is knocking | Knockie: History |
+|---|---|---|
+| <img src="docs/assets/screenshots/gate-landing.png" alt="The gate page: a logo and the line Press space to wait" width="420"> | <img src="docs/assets/screenshots/ios-access.png" alt="Knockie on iPhone: a knock with code 47, the browser and address, Refuse and Let In" width="220"> | <img src="docs/assets/screenshots/ios-history.png" alt="Knockie on iPhone: the History tab with filters and search" width="220"> |
+
+<img src="docs/assets/screenshots/console-overview.png" alt="The web console overview: two knocks waiting, a browser let in, recent activity">
+
+More in [docs/console.md](docs/console.md#what-it-looks-like) and [docs/apps.md](docs/apps.md#what-it-looks-like).
+
 ## What it does
 
 - **A gate in front of anything behind a reverse proxy** (Caddy, Traefik, nginx, or any proxy that can ask a service whether a request may pass).
