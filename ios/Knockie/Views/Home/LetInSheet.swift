@@ -61,16 +61,18 @@ struct LetInSheet: View {
                     }
                     .pickerStyle(.menu)
                 }
-                Section {
-                    Toggle(isOn: addressIsRequired ? .constant(true) : $bindAddress) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Only from this address")
-                            if let ip = request.ip, !ip.isEmpty { Text(verbatim: ip).font(.footnote.monospaced()).foregroundStyle(.secondary) }
+                if model.canBindAddress {
+                    Section {
+                        Toggle(isOn: addressIsRequired ? .constant(true) : $bindAddress) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Only from this address")
+                                if let ip = request.ip, !ip.isEmpty { Text(verbatim: ip).font(.footnote.monospaced()).foregroundStyle(.secondary) }
+                            }
                         }
+                        .disabled(addressIsRequired)
+                    } footer: {
+                        if addressIsRequired { Text("Required by your server") }
                     }
-                    .disabled(addressIsRequired)
-                } footer: {
-                    if addressIsRequired { Text("Required by your server") }
                 }
                 Section {
                     Toggle("Remember for this server", isOn: $remember)

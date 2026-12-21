@@ -48,6 +48,8 @@ public final class FakeServer: HTTPTransport, Sendable {
         var unreachable = false
         var counter = 0
         var sessionBounds: ClosedRange<Int>?
+        /// What the state says as `sessionBind`; nil plays a server from before session binding, which refuses `bind` like the real one did
+        var sessionBind: SessionBind? = .off
     }
 
     private let storage: Mutex<Storage>
@@ -130,6 +132,11 @@ public final class FakeServer: HTTPTransport, Sendable {
         for watcher in watchers { watcher.finish() }
     }
 
+    /// The owner's session binding the server reports; nil plays a server without session binding.
+    public var sessionBind: SessionBind? {
+        get { storage.withLock { $0.sessionBind } }
+        set { storage.withLock { $0.sessionBind = newValue } }
+    }
     public var devices: [Device] { storage.withLock { Array($0.devices.values) } }
     public var decisions: [Decision] { storage.withLock { $0.decisions } }
     public var blocks: [BlockedAddress] { storage.withLock { $0.blocks } }
@@ -257,7 +264,7 @@ public final class FakeServer: HTTPTransport, Sendable {
             }
             let blocked = storage.blocks.filter { $0.until > moment }.sorted { $0.since > $1.since }
             return respond(200, ServerState(serverName: storage.serverName, device: DeviceInfo(name: device.name, approve: device.approve, passHosts: device.passHosts),
-                                            pending: pending, sessions: sessions, entries: storage.entries, blocked: blocked))
+                                            pending: pending, sessions: sessions, entries: storage.entries, blocked: blocked, sessionBind: storage.sessionBind))
         }
     }
 
@@ -265,6 +272,8 @@ public final class FakeServer: HTTPTransport, Sendable {
         guard let input = try? WireCoding.decoder().decode(DecisionInput.self, from: body) else { return error(400, "bad_request") }
         let outcome = storage.withLock { storage -> HTTPResult in
             guard device.approve else { return error(403, "not_approver") }
+            // A server from before session binding rejects the unknown field.
+            if input.bind != nil, storage.sessionBind == nil { return error(400, "bad_request") }
             guard let index = storage.requests.firstIndex(where: { $0.id == input.requestID }) else { return error(404, "unknown_request") }
             var request = storage.requests[index]
             guard request.state == .pending else { return error(409, "already_decided") }

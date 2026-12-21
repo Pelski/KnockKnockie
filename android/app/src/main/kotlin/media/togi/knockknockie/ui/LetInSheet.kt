@@ -52,11 +52,12 @@ fun LetInSheet(
     request: GateRequest,
     initial: LetInDefaults,
     addressRequired: Boolean,
+    canBindAddress: Boolean,
     onConfirm: (LetInDuration, ApprovalScope, Boolean, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberBottomSheetState(initialValue = SheetValue.Expanded)) {
-        LetInChoice(request, onConfirm, onCancel = onDismiss, initial = initial, addressRequired = addressRequired)
+        LetInChoice(request, onConfirm, onCancel = onDismiss, initial = initial, addressRequired = addressRequired, canBindAddress = canBindAddress)
     }
 }
 
@@ -70,8 +71,9 @@ fun LetInChoice(
     modifier: Modifier = Modifier,
     initial: LetInDefaults = LetInDefaults.Initial,
     addressRequired: Boolean = false,
+    canBindAddress: Boolean = true,
 ) {
-    var bindAddress by rememberSaveable { mutableStateOf(initial.bindAddress) }
+    var bindAddress by rememberSaveable { mutableStateOf(initial.bindAddress && canBindAddress) }
     var scope by rememberSaveable { mutableStateOf(initial.scope) }
     var duration by rememberSaveable { mutableStateOf(initial.duration) }
     // Never on by itself: a one-off choice must not become what the next tap approves.
@@ -129,7 +131,7 @@ fun LetInChoice(
                 FilterChip(selected = duration == option, onClick = { duration = option }, label = { Text(stringResource(option.labelRes)) })
             }
         }
-        Row(
+        if (canBindAddress) Row(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 8.dp)

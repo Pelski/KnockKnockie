@@ -10,6 +10,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import media.togi.knockknockie.api.ApprovalScope
@@ -105,6 +106,26 @@ class ServerModelTest {
         gate.complete(Unit)
         first.await()
         assertEquals(2, api.stateCalls)
+    }
+
+    @Test
+    fun theAddressIsBoundOnlyWhereTheServerKnowsSessionBinding() = runTest {
+        val saved = LetInDefaults(LetInDuration.Hours8, ApprovalScope.App, bindAddress = true)
+        api.state = api.state.copy(pending = listOf(request())) // an older server: no sessionBind
+        val model = model(defaults = saved)
+        model.refresh()
+        assertFalse(model.state.value.canBindAddress)
+        assertFalse(model.state.value.effectiveDefaults.bindAddress)
+        model.approve(request(), LetInDuration.Hours8, ApprovalScope.App, bindAddress = true)
+        assertNull("an older server refuses a decision that asks for it", api.decisions.single().bind)
+        assertEquals("the saved choice waits for a server that can bind", saved, model.state.value.letInDefaults)
+
+        api.decisions.clear()
+        api.state = api.state.copy(pending = listOf(request()), sessionBind = "off")
+        model.refresh()
+        assertTrue(model.state.value.effectiveDefaults.bindAddress)
+        model.approve(request(), LetInDuration.Hours8, ApprovalScope.App, bindAddress = true)
+        assertEquals("address", api.decisions.single().bind)
     }
 
     @Test

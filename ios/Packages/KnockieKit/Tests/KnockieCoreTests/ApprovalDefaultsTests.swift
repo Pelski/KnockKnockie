@@ -62,6 +62,23 @@ struct ApprovalDefaultsTests {
         #expect(ApprovalDefaults.standard.bindAddress == false)
     }
 
+    @Test func aServerWithoutSessionBindingIsNeverAskedForItAndTheSavedChoiceWaits() async {
+        let world = await World.paired()
+        world.server.knock(ip: "198.51.100.7")
+        await world.model.refresh()
+        await world.model.approve(world.model.pending[0], for: .hour, bindAddress: true, remember: true)
+        #expect(world.approvalDefaults.load(for: world.model.id).bindAddress)
+
+        world.server.sessionBind = nil // the server is an older one
+        let next = world.server.knock(host: "b.example.com", ip: "198.51.100.8", code: "08")
+        await world.model.refresh()
+        #expect(!world.model.canBindAddress && !world.model.approvalDefaults.bindAddress)
+        await world.model.approveWithDefaults(world.model.pending.first { $0.id == next.id }!)
+        #expect(world.server.decisions.last?.requestID == next.id, "the approval goes through, without the binding the server would refuse")
+        #expect(world.model.failures[next.id] == nil)
+        #expect(world.approvalDefaults.load(for: world.model.id).bindAddress, "the saved choice stays for when the server can bind")
+    }
+
     @Test func theBindingIsOptionalOnTheWireAndAnAddressNetworkIsFormatted() throws {
         let json = #"{"serverName":"s","device":{"name":"d","approve":true},"sessions":[{"id":"a","challenge":"c","createdAt":"2026-01-01T00:00:00Z","bind":"address","bindIp":"198.51.100.7"}]}"#
         let state = try WireCoding.decoder().decode(ServerState.self, from: Data(json.utf8))

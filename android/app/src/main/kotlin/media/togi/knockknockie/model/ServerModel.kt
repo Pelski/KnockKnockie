@@ -129,7 +129,12 @@ data class ServerState(
     val letInDefaults: LetInDefaults = LetInDefaults.Initial,
     /** The server binds every session to the address of its knock (`sessionBind == "address"`), so an approval need not ask. */
     val addressRequired: Boolean = false,
+    /** The server says `sessionBind` at all: only then may an approval ask for the address (an older server refuses the decision). */
+    val canBindAddress: Boolean = false,
 ) {
+    /** [letInDefaults] as they apply here: the address binding counts only where the server can bind; it stays saved for when it can. */
+    val effectiveDefaults: LetInDefaults get() = if (canBindAddress) letInDefaults else letInDefaults.copy(bindAddress = false)
+
     sealed interface Phase {
         data object Loading : Phase
         data object Ready : Phase
@@ -228,6 +233,7 @@ class ServerModel(
                 serverName = read.serverName.ifBlank { old.serverName },
                 approve = read.device.approve,
                 addressRequired = read.sessionBind == "address",
+                canBindAddress = read.sessionBind != null,
                 pending = pending,
                 sessions = read.sessions,
                 // A read is the authority on which sessions are active: a name of one that is gone is forgotten.
@@ -419,9 +425,11 @@ class ServerModel(
         try {
             val body = try {
                 // A server that binds every session to the address applies it anyway: nothing more to ask or sign.
+                // One without session binding refuses a decision that asks for it.
+                val current = mutableState.value
                 signer.decision(
                     request.id, request.challenge, approve, duration?.seconds ?: 0, scope, request.app.id, request.host, request.ip.orEmpty(), request.code,
-                    bindAddress = bindAddress && !mutableState.value.addressRequired,
+                    bindAddress = bindAddress && current.canBindAddress && !current.addressRequired,
                 )
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

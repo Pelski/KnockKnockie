@@ -97,8 +97,11 @@ public final class ServerModel: Identifiable {
     public private(set) var device: DeviceInfo?
     public private(set) var pending: [KnockRequest] = []
     public private(set) var sessions: [KnockSession] = []
-    /// The binding the server applies to every session (the owner's setting); `.off` until the server says
-    public private(set) var sessionBind: SessionBind = .off
+    /// The binding the server applies to every session (the owner's setting); nil from a server without session binding,
+    /// which also refuses a decision that asks for one
+    public private(set) var sessionBind: SessionBind?
+    /// Whether an approval may ask to bind its session to the address: only a server that says `sessionBind` knows how.
+    public var canBindAddress: Bool { sessionBind != nil }
     public private(set) var entries: [LogEntry] = []
     /// Requests whose decision failed for good (somebody else decided, it expired): they stay on screen with the reason until closed.
     public private(set) var settled: [KnockRequest] = []
@@ -124,8 +127,14 @@ public final class ServerModel: Identifiable {
     public private(set) var isLive = false
     /// Whether this phone still has the key it paired with; without it nothing can be signed and the server has to be paired again
     public let hasKey: Bool
-    /// What "Let in" does without asking, for this server: changed only by an approval that was made with "remember" and went through
-    public private(set) var approvalDefaults: ApprovalDefaults
+    /// What "Let in" does without asking, for this server: changed only by an approval that was made with "remember" and went through.
+    /// The address binding in it counts only where the server can bind (`canBindAddress`); it stays saved for when it can.
+    public var approvalDefaults: ApprovalDefaults {
+        var defaults = savedDefaults
+        if !canBindAddress { defaults.bindAddress = false }
+        return defaults
+    }
+    private var savedDefaults: ApprovalDefaults
     /// The names the person gave to browsers that are in, by session id: on this phone only, and only for sessions the server still lists
     public private(set) var sessionNames: [String: String]
 
@@ -153,7 +162,7 @@ public final class ServerModel: Identifiable {
         self.hasKey = hasKey
         self.backend = backend
         defaultsStore = store
-        approvalDefaults = store.load(for: server.id)
+        savedDefaults = store.load(for: server.id)
         namesStore = names
         sessionNames = names.load(for: server.id)
         self.signer = KnockSigner(key: key, now: now)
@@ -212,7 +221,7 @@ public final class ServerModel: Identifiable {
         if state.device.approve != server.approve { server.approve = state.device.approve }
         pending = state.pending.filter { $0.state == .pending }.sorted { $0.createdAt < $1.createdAt }
         sessions = state.sessions
-        sessionBind = state.sessionBind ?? .off
+        sessionBind = state.sessionBind
         forgetNamesOfEndedSessions()
         entries = state.entries
         blocked = state.blocked.filter { $0.until > Date() }
@@ -276,13 +285,13 @@ public final class ServerModel: Identifiable {
         guard begin(request) else { return }
         defer { deciding.remove(request.id) }
         guard await presence.confirm(ApprovalPrompt(request: request, scope: scope)) else { return }
-        // A server that binds every session to the address applies it itself: nothing to ask for.
-        let bind: SessionBind? = bindAddress && sessionBind != .address ? .address : nil
+        // A server that binds every session to the address applies it itself: nothing to ask for. One without binding refuses it.
+        let bind: SessionBind? = bindAddress && canBindAddress && sessionBind != .address ? .address : nil
         let isDecided = await decide(request, approve: true, ttlSeconds: duration.seconds, scope: scope, bind: bind)
         if remember, isDecided {
             let chosen = ApprovalDefaults(duration: duration, scope: scope, bindAddress: bindAddress)
             defaultsStore.save(chosen, for: server.id)
-            approvalDefaults = chosen
+            savedDefaults = chosen
         }
     }
 

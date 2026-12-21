@@ -75,7 +75,7 @@ fun LetInControl(request: GateRequest, state: ServerState, actions: ServerAction
     if (!state.approve) return
     var open by remember(request.id) { mutableStateOf(false) }
     val busy = request.id in state.deciding
-    val defaults = state.letInDefaults
+    val defaults = state.effectiveDefaults
     val summary = letInSummary(request, defaults, state.addressRequired)
     val everything = defaults.scope == ApprovalScope.All
     val options = stringResource(R.string.let_in_options)
@@ -139,6 +139,7 @@ fun LetInControl(request: GateRequest, state: ServerState, actions: ServerAction
             request,
             initial = defaults,
             addressRequired = state.addressRequired,
+            canBindAddress = state.canBindAddress,
             onConfirm = { duration, scope, remember, bindAddress ->
                 open = false
                 actions.onApprove(request, duration, scope, remember, bindAddress)
