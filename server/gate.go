@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
+	"encoding/hex"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -363,11 +364,32 @@ func (g *gate) handle(w http.ResponseWriter, r *http.Request, page, statusOnly b
 	if dec.Action == actionBlock {
 		in.Blocked = true
 		record("other", in)
-		status := e.BlockStatus
 		if statusOnly {
-			status = http.StatusForbidden
+			g.refuse(w, http.StatusForbidden)
+			return
 		}
-		g.refuse(w, status)
+		// A browser is not told that it is blocked: it gets the landing page, and a press goes straight to the refused
+		// page, as if the knock had been refused. No request is created and no phone rings.
+		if press {
+			if raw, _, ok := g.readTicket(r, d.host, now, true, pressToken); ok {
+				g.refuse(w, http.StatusSeeOther, func(h http.Header) {
+					h.Set("Location", d.origin+target)
+					http.SetCookie(w, g.ticketCookie(g.refusedMark(d.host, raw, now), int(e.Limits.TicketTTL/time.Second)))
+				})
+				return
+			}
+			g.refuse(w, http.StatusSeeOther, func(h http.Header) { h.Set("Location", d.origin+target) })
+			return
+		}
+		if !reserved && isNavigation(r.Header, d.method) {
+			if seed, ok := g.readRefusedMark(r, d.host, now); ok {
+				g.page(w, pageData{Host: d.host, Denied: true, ReqID: seed}, nil)
+				return
+			}
+			g.landingPage(w, in.Host, d.uri)
+			return
+		}
+		g.refuse(w, e.BlockStatus)
 		return
 	}
 	// First run: while the setup link is open, the console's setup page is let through, and nothing else (a block rule
@@ -512,14 +534,19 @@ func (g *gate) underPrefix(path string) bool {
 // landing answers with the landing page and a fresh ticket.
 func (g *gate) landing(w http.ResponseWriter, in clientInfo, uri string) {
 	g.st.recordAttempt("page", in)
+	g.landingPage(w, in.Host, uri)
+}
+
+// landingPage writes the landing page and its fresh ticket, and records nothing.
+func (g *gate) landingPage(w http.ResponseWriter, host, uri string) {
 	now := g.now()
-	ticket := g.mkTicket(in.Host, randBytes(32), now)
+	ticket := g.mkTicket(host, randBytes(32), now)
 	target := safeRedirect(uri)
 	if strings.HasPrefix(target, g.cfg.ReservedPrefix) {
 		target = "/"
 	}
 	action := g.cfg.ReservedPrefix + g.csrf(ticket) + "?r=" + url.QueryEscape(target)
-	g.page(w, pageData{Host: in.Host, Action: action}, func(h http.Header) {
+	g.page(w, pageData{Host: host, Action: action}, func(h http.Header) {
 		http.SetCookie(w, g.ticketCookie(ticket, int(g.st.eff().Limits.TicketTTL/time.Second)))
 	})
 }
@@ -658,6 +685,41 @@ func (g *gate) ticketCookie(value string, maxAge int) *http.Cookie {
 		Name: g.cfg.TicketCookie, Value: value, Path: "/", MaxAge: maxAge,
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	}
+}
+
+// refusedMark turns a pressed ticket of a blocked browser into the mark that shows it the refused page: the ticket's
+// nonce with a fresh expiry, under its own MAC kind, so it never reads as a ticket and a ticket never reads as one.
+func (g *gate) refusedMark(host, ticket string, now time.Time) string {
+	pl, _, _ := strings.Cut(ticket, ".")
+	old, _ := b64.DecodeString(pl) // the ticket was just verified: 40 bytes
+	p := make([]byte, 40)
+	copy(p, old[:32])
+	binary.BigEndian.PutUint64(p[32:], uint64(now.Add(g.st.eff().Limits.TicketTTL).Unix()))
+	return b64.EncodeToString(p) + "." + b64.EncodeToString(g.mac("x", host, p))
+}
+
+// readRefusedMark finds a valid refused mark for the host; the seed of the page's scatter comes from its nonce, so the
+// page looks the same on every refresh.
+func (g *gate) readRefusedMark(r *http.Request, host string, now time.Time) (seed string, ok bool) {
+	for _, c := range r.Cookies() {
+		if c.Name != g.cfg.TicketCookie {
+			continue
+		}
+		pl, sig, found := strings.Cut(c.Value, ".")
+		if !found {
+			continue
+		}
+		p, err := b64.DecodeString(pl)
+		if err != nil || len(p) != 40 {
+			continue
+		}
+		s, err := b64.DecodeString(sig)
+		if err != nil || !hmac.Equal(s, g.mac("x", host, p)) || !now.Before(time.Unix(int64(binary.BigEndian.Uint64(p[32:])), 0)) {
+			continue
+		}
+		return hex.EncodeToString(p[:16]), true
+	}
+	return "", false
 }
 
 // setTicket re-issues the pressed ticket (same nonce) so it outlives the wait and the collection window.

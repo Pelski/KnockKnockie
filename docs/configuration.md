@@ -121,7 +121,7 @@ tester are in [rules.md](rules.md).
 | `rules` (setting) | `[]` | Ordered rules, first match wins, as JSON: `[{"id":"home","match":["*"],"from":["198.51.100.7/32"],"action":"allow"}]`. Patterns are `host[/path]`; `action` is `allow`, `challenge` or `block`. Fixed while set here. |
 | `apps` (setting) | `[]` | Ordered apps, first match wins, as JSON: `[{"id":"grafana","name":"Grafana","match":["stats.example.com/grafana"]}]`. An app may carry `"shared": true` (default false): it comes with every approval, see [rules.md](rules.md#shared-apps). A request that matches no app belongs to the implicit app of its host. Fixed while set here. |
 | `default_action` (setting) | `challenge` | What happens to a request no rule matches: `allow`, `challenge` or `block`. (Anything other than `challenge` makes hosts you forget **ungated** or unreachable; `challenge` fails safe.) |
-| `block_status` (setting) | `403` | Status of a request refused by a block rule (a short text refusal, no page). Never `401`. |
+| `block_status` (setting) | `403` | Status of a request refused by a block rule when it is no page view (a short text refusal). A browser that opens a blocked page sees the usual landing page instead, and Space shows the refused page: it is not told that it is blocked, and nobody is asked. Never `401`. |
 
 In a configuration file the rules are written as JSON, not as strings, and a rule without an `id` gets `rule-N` from its position.
 

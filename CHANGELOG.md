@@ -23,6 +23,17 @@ See [docs/releasing.md](docs/releasing.md).
 - `session.ended` has new reasons: `idle`, `address changed`, `country changed`, `browser changed`; `request.decided` carries
   `bind` when the approval bound its session.
 
+### Changed
+
+- **A blocked browser is not told it is blocked.** Opening a page a block rule covers shows the usual landing page
+  instead of a bare "Forbidden"; Space goes straight to the refused page, with no request and no push. Anything that is no
+  page view (an image, a script, an API call) and the proxy's status check still get the bare `block_status`.
+
+### Fixed
+
+- Knockie on iOS and Android no longer fails an approval with "Only from this address" against a server without session
+  binding: the switch is shown only where the server supports it.
+
 ## [2026.12.0] - 2026-12-18
 
 **Early access.** KnockKnockie is an extra checkpoint before your services, not a replacement for their authentication

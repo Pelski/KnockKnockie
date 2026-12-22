@@ -46,7 +46,7 @@ A rule is
 |---|---|
 | `allow` | The request goes through **without the gate**: no page, no knock, no cookie. Use it for what must be public, or for networks you trust completely. |
 | `challenge` | The gate as it always was: a valid pass or session lets the request through; otherwise a stranger can knock. |
-| `block` | A plain refusal with `block_status` (default `403`; a short text, no page), no knocking. Sessions and passes do not help; neither does an approval for "everything". |
+| `block` | No knocking. A browser opening the page sees the usual landing page; Space shows the refused page at once, with no request and no push, so it cannot tell a block from a refusal. Anything that is no page view (an image, a script, an API call) gets a plain refusal with `block_status` (default `403`; a short text). Sessions and passes do not help; neither does an approval for "everything". |
 
 A block is recorded in the history as an `other` entry.
 

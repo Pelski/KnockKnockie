@@ -98,10 +98,12 @@ func TestAPressForAnAllowedPageIsSentBackNotAllowed(t *testing.T) {
 	if len(e.rt.st.reqs) != 0 {
 		t.Error("a press for an allowed page creates no request")
 	}
-	// a blocked target is refused, not pressed
-	if r := b.send("POST", "/_w/"+token+"?r=/admin", nil); r.Code != 403 || len(e.rt.st.reqs) != 0 {
-		t.Errorf("press for a blocked page: %d", r.Code)
+	// a blocked target is not pressed: back to it, where the refused page waits (the ticket is spent on that)
+	if r := b.send("POST", "/_w/"+token+"?r=/admin", nil); r.Code != 303 || r.H.Get("Location") != "/admin" || len(e.rt.st.reqs) != 0 {
+		t.Errorf("press for a blocked page: %d %q", r.Code, r.H.Get("Location"))
 	}
+	land = b.nav("/x")
+	token = strings.TrimPrefix(strings.SplitN(actionOf(t, land.Body), "?", 2)[0], "/_w/")
 	// a target inside the prefix is replaced by /
 	if r := b.send("POST", "/_w/"+token+"?r=/_w/x", nil); r.Code != 303 || r.H.Get("Location") != "/" {
 		t.Errorf("press for a target in the prefix: %d %q", r.Code, r.H.Get("Location"))
